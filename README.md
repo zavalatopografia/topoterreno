@@ -8,6 +8,11 @@ Las medidas son aproximadas: no es un plano oficial. Para un plano legal, contra
 
 ## Novedades
 
+### 1.5.0 (2026-12-09)
+
+- Medir con la cámara: si caminas más de 4 m o se pierde la imagen más de 2 segundos, pide un 8 corto antes del siguiente punto para no perder la escala.
+- Medir con la cámara: "Calibración fina" de 15 segundos para medidas largas o importantes. La normal sigue tardando unos segundos.
+
 ### 1.4.0 (2026-12-09)
 
 - Medir con la cámara: antes de medir pide mover el teléfono haciendo un 8; así calcula mejor la escala.

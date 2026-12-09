@@ -12,7 +12,9 @@
  * Como Apple, no deja poner puntos hasta que el teléfono reconoce bien el lugar, y avisa si estás muy lejos.
  * Para medir lo mejor posible con una sola cámara (investigación de 2026-12; las cuentas en js/cogo/regla.js):
  *  1. Antes de medir se pide mover el teléfono haciendo un 8: la escala sale del acelerómetro y necesita movimiento
- *     en varias direcciones (en línea recta el error de escala es casi el doble que en un 8).
+ *     en varias direcciones (en línea recta el error de escala es casi el doble que en un 8). "Calibración fina":
+ *     15 s en movimiento (en ORB-SLAM3 el error de escala baja de 5 % a los 2 s a 1 % a los 15 s). Si camina más de
+ *     4 m o se pierde la imagen más de 2 s, pide un 8 corto antes del siguiente punto nuevo.
  *  2. La mira es la mediana de los últimos 5 cuadros (sin saltos y sin retraso) y el punto se toma de lo que se veía
  *     JUSTO ANTES de tocar + (al tocar, el dedo mueve el teléfono).
  *  3. La profundidad es la mediana de un cuadrito de 5 × 5 alrededor del centro, no de un solo pixel.
@@ -30,6 +32,9 @@
   'use strict';
   var R = window.COGO.regla;
   var CLAVE_REGISTRO = 'topoterreno-regla-registro', CLAVE_VISTO = 'topoterreno-regla-aviso', CLAVE_ESCALAS = 'topoterreno-regla-escalas';
+  var CLAVE_CALIB = 'topoterreno-regla-calibracion', CAMINAR_M = 4, PERDIDO_MS = 2000;
+  // cuánto hay que mover el teléfono: normal (lo de COGO.regla.movimiento), fina (15 s) y el 8 corto para recuperar la escala
+  var OCHO = { normal: null, fina: { segundos: 15, recorrido: 3, ancho: 0.15 }, corto: { segundos: 1.5, recorrido: 0.35, ancho: 0.1 } };
   var LIMITE_FIGURA = 4, PEGAR_PX = 30, LISTO_MS = 1200, AVISO_M = 3, MAX_M = 6, ANGULO_MIN = 20, MIRA_N = 5, LARGO_MIN_ESCALA = 0.3;
   var s = null; // sesión en curso
 
@@ -40,6 +45,7 @@
   function area(a) { return TT.num(a, 2) + ' m²'; }
   function escalas() { return (TT.leer(CLAVE_ESCALAS, []) || []).filter(function (e) { return e && Number.isFinite(e.k); }); }
   function aprendida() { return R.escalaAprendida(escalas().map(function (e) { return e.k; })); }
+  function calibracion() { return TT.leer(CLAVE_CALIB, 'normal') === 'fina' ? 'fina' : 'normal'; }
   function numero(v) { var x = parseFloat(String(v == null ? '' : v).replace(',', '.')); return Number.isFinite(x) ? x : NaN; }
 
   // ---------- antes de empezar ----------
@@ -75,6 +81,11 @@
       '<ol class="pasos"><li>Apunta a lo que vas a medir y mueve el teléfono haciendo un <b>8</b> en el aire, despacio, unos segundos: así calcula bien la escala.</li>' +
       '<li>Pon el punto del centro en el inicio y toca <b>+</b>; llévalo al final y toca <b>+</b>: la medida se queda fija ahí.</li>' +
       '<li>Para seguir desde un punto, pon la mira encima (se pega sola) y toca <b>+</b>.</li></ol>' +
+      '<div style="margin-top:10px"><div class="fila" style="justify-content:space-between"><small class="discreto">Calibración</small>' +
+      '<small class="discreto">La fina: para medidas largas o importantes</small></div>' +
+      '<div class="pestanas" role="tablist" style="margin-top:4px">' +
+      '<button role="tab" data-calib="normal" aria-selected="' + (calibracion() === 'normal') + '">Normal · unos segundos</button>' +
+      '<button role="tab" data-calib="fina" aria-selected="' + (calibracion() === 'fina') + '">Fina · 15 s</button></div></div>' +
       (libre ? '' : '<div class="aviso">Gratis: hasta 4 puntos por figura, 4 puntos al día y 12 a la semana. ' +
         (TT.leer(CLAVE_VISTO, false) ? 'Te quedan ' + c.quedan + ' hoy.' : 'Con Pro, sin límite.') + '</div>') +
       '<p class="discreto">Mide de frente y a 1–2 m. Para algo largo, pon cada punta desde cerca y camina despacio entre ellas. ' +
@@ -82,6 +93,12 @@
       TT.esc(TT.AVISO_APROX) + '</p>' +
       '<div class="acciones"><button class="btn principal ancho" id="rg-empezar"><svg class="ico ch"><use href="#i-camara"/></svg><span>Empezar</span></button></div>');
     TT.guardar(CLAVE_VISTO, true);
+    v.querySelectorAll('[data-calib]').forEach(function (b) {
+      b.onclick = function () {
+        TT.guardar(CLAVE_CALIB, b.dataset.calib);
+        v.querySelectorAll('[data-calib]').forEach(function (o) { o.setAttribute('aria-selected', String(o === b)); });
+      };
+    });
     // la realidad aumentada solo se puede abrir directo desde el toque
     v.querySelector('#rg-empezar').onclick = function () { TT.cerrarVentana(); empezar(); };
   }
@@ -112,6 +129,7 @@
       s = { ses: ses, raiz: raiz, gl: gl, trazos: [], activo: null, historial: [], mira: null, hit: null, pegado: null,
         ref: null, fuente: null, visto: false, perdido: false, listoDesde: 0, porAnclar: [], distancia: null,
         camino: [], ultCamino: 0, calibrado: false, avance: 0, muestras: [], alTocar: null, quieto: false, angulo: null,
+        modoOcho: calibracion(), motivo: null, yaCalibro: false, paso: null, perdidoDesde: 0,
         k: ka || 1, kOrigen: ka ? 'aprendida' : null };
       s.lienzo = raiz.querySelector('canvas'); s.g = s.lienzo.getContext('2d');
       raiz.querySelector('[data-x]').onclick = function () { ses.end(); };
@@ -158,17 +176,32 @@
       try { frame.createAnchor(new XRRigidTransform(q.p), s.ref).then(function (a) { q.ancla = a; }, function () {}); } catch (e) { /* sin ancla */ }
     });
     var ahora = Date.now();
-    if (s.perdido) { s.listoDesde = 0; if (!s.calibrado) s.camino = []; }
-    else {
+    if (s.perdido) {
+      s.listoDesde = 0;
+      if (!s.perdidoDesde) s.perdidoDesde = ahora;
+      if (!s.calibrado) s.camino = [];
+    } else {
+      // se perdió la imagen más de 2 s: la escala se puede desviar → un 8 corto
+      if (s.perdidoDesde && s.calibrado && ahora - s.perdidoDesde > PERDIDO_MS) pedirOcho('perdido');
+      s.perdidoDesde = 0;
       if (!s.listoDesde) s.listoDesde = ahora;
+      var c = pose.transform.position;
       // la escala: hasta que el teléfono se haya movido lo suficiente y en varias direcciones (un 8)
       if (!s.calibrado && ahora - s.ultCamino >= 50) {
-        var c = pose.transform.position; s.ultCamino = ahora;
+        s.ultCamino = ahora;
         // todo lo que se ha movido desde que reconoce el lugar: el avance nunca baja (se reinicia si se pierde la imagen)
         s.camino.push({ t: ahora, x: c.x, y: c.y, z: c.z });
         if (s.camino.length > 3000) s.camino.splice(1, 1);
-        var mv = R.movimiento(s.camino); s.avance = mv.progreso;
-        if (mv.listo) { s.calibrado = true; s.camino = []; if (navigator.vibrate) navigator.vibrate(20); }
+        var mv = R.movimiento(s.camino, OCHO[s.modoOcho]); s.avance = mv.progreso;
+        if (mv.listo) {
+          s.calibrado = true; s.yaCalibro = true; s.modoOcho = 'corto'; s.motivo = null; s.camino = [];
+          s.paso = R.caminar(null, c);
+          if (navigator.vibrate) navigator.vibrate(20);
+        }
+      } else if (s.calibrado) {
+        // caminó más de 4 m desde el último 8 (sin contar la mano al apuntar) → un 8 corto
+        s.paso = R.caminar(s.paso, c);
+        if (s.paso && s.paso.total > CAMINAR_M) pedirOcho('caminaste');
       }
     }
     s.listo = s.calibrado && !!s.listoDesde && ahora - s.listoDesde >= LISTO_MS;
@@ -209,6 +242,19 @@
     } else { s.mira = null; s.muestras = []; s.quieto = false; s.angulo = null; }
     if (s.mira) s.visto = true;
     dibujar(pose);
+  }
+
+  /** Pide otra vez el 8 (corto) antes del siguiente punto nuevo. */
+  function pedirOcho(motivo) {
+    s.calibrado = false; s.motivo = motivo; s.modoOcho = 'corto'; s.camino = []; s.avance = 0; s.paso = null;
+    if (navigator.vibrate) navigator.vibrate([10, 80, 10]);
+  }
+  function textoOcho() {
+    var pc = ' · ' + Math.round(s.avance * 100) + ' %';
+    if (s.motivo === 'caminaste') return 'Caminaste más de ' + CAMINAR_M + ' m: haz un 8 corto para no perder la escala' + pc;
+    if (s.motivo === 'perdido') return 'Se perdió la imagen un rato: haz un 8 corto para recuperar la escala' + pc;
+    if (s.modoOcho === 'fina') return 'Calibración fina: sigue haciendo el 8, despacio, unos 15 segundos' + pc;
+    return 'Primero mueve el teléfono haciendo un 8 en el aire, despacio' + pc;
   }
 
   /** ¿La mira está sobre un punto al que se puede pegar? Sin medida en curso: los extremos de las líneas abiertas
@@ -315,7 +361,7 @@
     }
 
     msg.textContent = s.perdido ? 'Se perdió la imagen: mueve el teléfono despacio hacia donde estabas.' :
-      !s.calibrado ? 'Primero mueve el teléfono haciendo un 8 en el aire, despacio · ' + Math.round(s.avance * 100) + ' %' :
+      !s.calibrado ? textoOcho() :
       !s.listo ? 'Mueve el teléfono despacio unos segundos…' :
       !mira ? (s.visto ? 'Apunta a una superficie.' : 'Apunta al piso o a la pared y mueve el teléfono despacio.') :
       s.distancia > MAX_M ? 'Muy lejos: acércate a menos de ' + MAX_M + ' m para poner el punto.' :
@@ -355,8 +401,14 @@
   function poner() {
     if (!s) return;
     if (s.perdido || !s.mira) { TT.aviso('Todavía no encuentro la superficie: mueve el teléfono despacio.'); return; }
-    if (!s.listo) { TT.aviso(s.calibrado ? 'Espera un momento: el teléfono todavía está reconociendo el lugar.' : 'Primero mueve el teléfono haciendo un 8 en el aire, despacio, hasta que se llene el círculo.'); return; }
     var pg = s.pegado, q;
+    // seguir desde un punto que ya está o cerrar la figura no pone un punto nuevo: no hace falta el 8 corto
+    if (!s.listo && !(pg && s.yaCalibro)) {
+      TT.aviso(s.calibrado ? 'Espera un momento: el teléfono todavía está reconociendo el lugar.' :
+        s.yaCalibro ? 'Primero haz un 8 corto con el teléfono, hasta que se llene el círculo.' :
+        'Primero mueve el teléfono haciendo un 8 en el aire, despacio, hasta que se llene el círculo.');
+      return;
+    }
     if (s.activo == null) {
       if (pg) {   // seguir desde un punto que ya está: no cuenta como punto nuevo
         var tr = s.trazos[pg.k];

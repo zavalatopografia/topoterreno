@@ -12,6 +12,10 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   var LISTA = [
+    { version: '1.5.0', fecha: '2026-12-09', cambios: [
+      'Medir con la cámara: si caminas más de 4 m o se pierde la imagen más de 2 segundos, pide un 8 corto antes del siguiente punto para no perder la escala.',
+      'Medir con la cámara: "Calibración fina" de 15 segundos para medidas largas o importantes. La normal sigue tardando unos segundos.'
+    ] },
     { version: '1.4.0', fecha: '2026-12-09', cambios: [
       'Medir con la cámara: antes de medir pide mover el teléfono haciendo un 8; así calcula mejor la escala.',
       'Medir con la cámara: la mira ya no tiembla y el punto se toma de lo que veías justo antes de tocar +, no del movimiento del dedo.',

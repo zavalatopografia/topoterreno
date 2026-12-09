@@ -13,6 +13,7 @@
  *   mediana3(puntos)                mediana por eje (la mira sin temblor), dispersion(puntos) qué tanto tiembla
  *   medianaProfundidad(valores)     profundidad de un cuadrito alrededor del centro, sin los valores sueltos
  *   movimiento(muestras, mínimos)   si ya se movió el teléfono lo suficiente para que calcule bien la escala
+ *   caminar(estado, p, paso)        cuánto ha caminado (sin contar el movimiento de la mano)
  *   escala(medida, real)            factor para corregir con algo de medida conocida
  *   escalaAprendida(factores)       la corrección de este teléfono, solo si varias correcciones coinciden
  *   incidencia(camara, punto, normal)  con qué ángulo se ve la superficie (90° = de frente, 0° = de canto)
@@ -20,6 +21,9 @@
  *  - Con una sola cámara la escala se calcula con el acelerómetro y necesita movimiento variado: en línea recta
  *    9.2 % de error, en círculo 6.4 %, en forma de 8 4.8 % (Quantifying Motion Excitation for Metric Scale
  *    Observability in Monocular VIO). Por eso al empezar se pide mover el teléfono en forma de 8.
+ *  - Más tiempo moviéndolo afina la escala: en ORB-SLAM3 el error de escala es de 5 % a los 2 s y de 1 % a los 15 s
+ *    (Campos et al., 2021). De ahí la "calibración fina" de 15 s. Cuenta solo el tiempo en movimiento.
+ *  - Al caminar o al perder la imagen la escala se puede desviar: se pide un 8 corto otra vez.
  *  - La mira se suaviza con la mediana de los últimos golpes (como meaSure, mediana de 5) y el punto se toma de lo que
  *    se veía justo antes de tocar +, porque el dedo mueve el teléfono.
  *  - Superficie contra profundidad: si coinciden a 2 cm, la superficie; si no, la más cercana (la línea de vista
@@ -185,24 +189,43 @@
    * ¿Ya se movió el teléfono lo suficiente para calcular bien la escala? Con una sola cámara la escala sale del
    * acelerómetro y necesita movimiento en más de una dirección (un 8 o un círculo), no en línea recta.
    * @param {{t, x, y, z}[]} muestras  posiciones de la cámara (t en ms, metros)
-   * @param {{segundos?, recorrido?, ancho?}} [min]  por omisión 2.5 s, 0.6 m de recorrido y 15 cm de ancho (el 2.º
-   *   lado más largo de la caja que envuelve el movimiento: en línea recta es 0)
-   * @returns {{duracion, recorrido, ancho, progreso, listo}} progreso de 0 a 1
+   * @param {{segundos?, recorrido?, ancho?, vmin?}} [min]  por omisión 2.5 s en movimiento, 0.6 m de recorrido y 15 cm
+   *   de ancho (el 2.º lado más largo de la caja que envuelve el movimiento: en línea recta es 0). "En movimiento" =
+   *   los tramos a más de vmin (5 cm/s); quieto no cuenta.
+   * @returns {{duracion, enMovimiento, recorrido, ancho, progreso, listo}} progreso de 0 a 1
    */
   function movimiento(muestras, min) {
     min = min || {};
     var S = (min.segundos == null ? 2.5 : min.segundos), Rm = (min.recorrido == null ? 0.6 : min.recorrido), A = (min.ancho == null ? 0.15 : min.ancho);
+    var vmin = min.vmin == null ? 0.05 : min.vmin;
     var M = (muestras || []).filter(function (m) { return valido(m) && Number.isFinite(m.t); });
-    if (M.length < 2) return { duracion: 0, recorrido: 0, ancho: 0, progreso: 0, listo: false };
-    var rec = 0, lo = { x: M[0].x, y: M[0].y, z: M[0].z }, hi = { x: M[0].x, y: M[0].y, z: M[0].z };
+    if (M.length < 2) return { duracion: 0, enMovimiento: 0, recorrido: 0, ancho: 0, progreso: 0, listo: false };
+    var rec = 0, mov = 0, lo = { x: M[0].x, y: M[0].y, z: M[0].z }, hi = { x: M[0].x, y: M[0].y, z: M[0].z };
     for (var i = 1; i < M.length; i++) {
-      rec += largo(resta(M[i], M[i - 1]));
+      var d = largo(resta(M[i], M[i - 1])), dt = (M[i].t - M[i - 1].t) / 1000;
+      rec += d;
+      if (dt > 0 && d / dt >= vmin) mov += dt;
       ['x', 'y', 'z'].forEach(function (k) { lo[k] = Math.min(lo[k], M[i][k]); hi[k] = Math.max(hi[k], M[i][k]); });
     }
     var lados = [hi.x - lo.x, hi.y - lo.y, hi.z - lo.z].sort(function (a, b) { return b - a; });
     var dur = (M[M.length - 1].t - M[0].t) / 1000;
-    var prog = Math.min(1, dur / S, rec / Rm, lados[1] / A);
-    return { duracion: dur, recorrido: rec, ancho: lados[1], progreso: Math.max(0, prog), listo: prog >= 1 };
+    var prog = Math.min(1, mov / S, rec / Rm, lados[1] / A);
+    return { duracion: dur, enMovimiento: mov, recorrido: rec, ancho: lados[1], progreso: Math.max(0, prog), listo: prog >= 1 };
+  }
+
+  /**
+   * Cuánto ha caminado la persona, sin contar el movimiento de la mano al apuntar: solo cuenta cuando se aleja al
+   * menos "paso" (30 cm) del último lugar contado.
+   * @param {{ult, total}|null} estado  null = empezar aquí
+   * @param {{x,y,z}} p  dónde está la cámara ahora
+   * @returns {{ult, total}} total en metros
+   */
+  function caminar(estado, p, paso) {
+    paso = paso == null ? 0.3 : paso;
+    if (!valido(p)) return estado || null;
+    if (!estado || !valido(estado.ult)) return { ult: { x: p.x, y: p.y, z: p.z }, total: 0 };
+    var d = largo(resta(p, estado.ult));
+    return d >= paso ? { ult: { x: p.x, y: p.y, z: p.z }, total: estado.total + d } : estado;
   }
 
   /**
@@ -248,6 +271,6 @@
 
   return { distancia: distancia, superficie: superficie, proyectar: proyectar, aCamara: aCamara, aPantalla: aPantalla,
     recortar: recortar, circulo: circulo, cupo: cupo, elegir: elegir, aMundo: aMundo,
-    mediana3: mediana3, dispersion: dispersion, medianaProfundidad: medianaProfundidad, movimiento: movimiento, escala: escala,
+    mediana3: mediana3, dispersion: dispersion, medianaProfundidad: medianaProfundidad, movimiento: movimiento, caminar: caminar, escala: escala,
     escalaAprendida: escalaAprendida, incidencia: incidencia };
 });
