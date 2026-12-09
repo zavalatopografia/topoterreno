@@ -12,6 +12,13 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   var LISTA = [
+    { version: '1.4.0', fecha: '2026-12-09', cambios: [
+      'Medir con la cámara: antes de medir pide mover el teléfono haciendo un 8; así calcula mejor la escala.',
+      'Medir con la cámara: la mira ya no tiembla y el punto se toma de lo que veías justo antes de tocar +, no del movimiento del dedo.',
+      'Medir con la cámara: la profundidad se lee de un cuadrito alrededor del centro y no de un solo punto, y avisa si ves la superficie muy de lado.',
+      'Medir con la cámara: avisa a más de 3 m y no deja poner puntos a más de 6 m.',
+      'Medir con la cámara: "Corregir con algo que sé cuánto mide" corrige todas las medidas. Si varias correcciones salen parecidas, tu teléfono las aprende y corrige solo.'
+    ] },
     { version: '1.3.0', fecha: '2026-12-09', cambios: [
       'Esquina por esquina: escoge cuánto tiempo quedarte en cada punto (5, 10, 15, 30 o 60 segundos). Más tiempo, más preciso.',
       'Con Pro: cualquier tiempo por punto (Otro).'

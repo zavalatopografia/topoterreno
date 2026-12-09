@@ -10,7 +10,17 @@
  * Como el iPhone con LiDAR, pero sin láser: si el teléfono da la profundidad de la imagen (ARCore Depth), se compara
  * con la superficie; si no coinciden (el plano se "alargó"), se usa la profundidad (COGO.regla.elegir).
  * Como Apple, no deja poner puntos hasta que el teléfono reconoce bien el lugar, y avisa si estás muy lejos.
- * Las cuentas están en js/cogo/regla.js.
+ * Para medir lo mejor posible con una sola cámara (investigación de 2026-12; las cuentas en js/cogo/regla.js):
+ *  1. Antes de medir se pide mover el teléfono haciendo un 8: la escala sale del acelerómetro y necesita movimiento
+ *     en varias direcciones (en línea recta el error de escala es casi el doble que en un 8).
+ *  2. La mira es la mediana de los últimos 5 cuadros (sin saltos y sin retraso) y el punto se toma de lo que se veía
+ *     JUSTO ANTES de tocar + (al tocar, el dedo mueve el teléfono).
+ *  3. La profundidad es la mediana de un cuadrito de 5 × 5 alrededor del centro, no de un solo pixel.
+ *  4. Superficie contra profundidad: de acuerdo (2 cm o 3 %), la superficie; si no, la más cercana.
+ *  5. Avisa si la superficie se ve de canto (menos de 20°) o a más de 3 m; a más de 6 m no deja poner puntos.
+ *  6. Cada punto va amarrado a un ancla de ARCore y se mueve con ella cuando el teléfono corrige su mapa.
+ *  7. Corrección con algo de medida conocida (para esa medición); si varias correcciones coinciden, el teléfono la
+ *     aprende y la usa solo en las siguientes (COGO.regla.escalaAprendida). Se guarda en 'topoterreno-regla-escalas'.
  * Gratis: 4 puntos por figura, 4 puntos al día y 12 a la semana (seguir desde un punto que ya está no cuenta).
  * Pro: sin límite. La imagen de la cámara no sale del teléfono.
  * Enfoque y linterna: en la web los maneja Chrome; llegarán con la app de Android (ARCore con enfoque automático y
@@ -19,8 +29,8 @@
 (function () {
   'use strict';
   var R = window.COGO.regla;
-  var CLAVE_REGISTRO = 'topoterreno-regla-registro', CLAVE_VISTO = 'topoterreno-regla-aviso';
-  var LIMITE_FIGURA = 4, PEGAR_PX = 30, LISTO_MS = 1200, LEJOS_M = 5;
+  var CLAVE_REGISTRO = 'topoterreno-regla-registro', CLAVE_VISTO = 'topoterreno-regla-aviso', CLAVE_ESCALAS = 'topoterreno-regla-escalas';
+  var LIMITE_FIGURA = 4, PEGAR_PX = 30, LISTO_MS = 1200, AVISO_M = 3, MAX_M = 6, ANGULO_MIN = 20, MIRA_N = 5, LARGO_MIN_ESCALA = 0.3;
   var s = null; // sesión en curso
 
   function pro() { return window.Pro && Pro.activo(); }
@@ -28,6 +38,9 @@
   function cupo() { return R.cupo(registro(), new Date()); }
   function medida(d) { return d < 1 ? Math.round(d * 100) + ' cm' : TT.num(d, 2) + ' m'; }
   function area(a) { return TT.num(a, 2) + ' m²'; }
+  function escalas() { return (TT.leer(CLAVE_ESCALAS, []) || []).filter(function (e) { return e && Number.isFinite(e.k); }); }
+  function aprendida() { return R.escalaAprendida(escalas().map(function (e) { return e.k; })); }
+  function numero(v) { var x = parseFloat(String(v == null ? '' : v).replace(',', '.')); return Number.isFinite(x) ? x : NaN; }
 
   // ---------- antes de empezar ----------
   function soportado() {
@@ -59,13 +72,14 @@
       return;
     }
     var v = TT.ventana(TT.cabecera('Medir con la cámara') +
-      '<ol class="pasos"><li>Apunta al piso o a la pared y mueve el teléfono despacio hasta que veas el círculo.</li>' +
-      '<li>Pon el punto del centro en el inicio y toca <b>+</b>.</li><li>Lleva el punto al final y toca <b>+</b>: la medida se queda fija ahí.</li>' +
+      '<ol class="pasos"><li>Apunta a lo que vas a medir y mueve el teléfono haciendo un <b>8</b> en el aire, despacio, unos segundos: así calcula bien la escala.</li>' +
+      '<li>Pon el punto del centro en el inicio y toca <b>+</b>; llévalo al final y toca <b>+</b>: la medida se queda fija ahí.</li>' +
       '<li>Para seguir desde un punto, pon la mira encima (se pega sola) y toca <b>+</b>.</li></ol>' +
       (libre ? '' : '<div class="aviso">Gratis: hasta 4 puntos por figura, 4 puntos al día y 12 a la semana. ' +
         (TT.leer(CLAVE_VISTO, false) ? 'Te quedan ' + c.quedan + ' hoy.' : 'Con Pro, sin límite.') + '</div>') +
-      '<p class="discreto">Mueve el teléfono despacio y no te acerques a menos de 30 cm: de muy cerca la cámara no enfoca. ' +
-      'Error de unos centímetros; más en medidas largas o en superficies lisas sin dibujo. ' + TT.esc(TT.AVISO_APROX) + '</p>' +
+      '<p class="discreto">Mide de frente y a 1–2 m. Para algo largo, pon cada punta desde cerca y camina despacio entre ellas. ' +
+      'No te acerques a menos de 30 cm (de muy cerca la cámara no enfoca). Error de unos centímetros; más en superficies lisas sin dibujo. ' +
+      TT.esc(TT.AVISO_APROX) + '</p>' +
       '<div class="acciones"><button class="btn principal ancho" id="rg-empezar"><svg class="ico ch"><use href="#i-camara"/></svg><span>Empezar</span></button></div>');
     TT.guardar(CLAVE_VISTO, true);
     // la realidad aumentada solo se puede abrir directo desde el toque
@@ -94,11 +108,17 @@
     var gl = document.createElement('canvas').getContext('webgl', { xrCompatible: true, alpha: true });
     navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test', 'dom-overlay'], optionalFeatures: ['anchors', 'depth-sensing'], domOverlay: { root: raiz },
       depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] } }).then(function (ses) {
+      var ka = aprendida();
       s = { ses: ses, raiz: raiz, gl: gl, trazos: [], activo: null, historial: [], mira: null, hit: null, pegado: null,
-        ref: null, fuente: null, visto: false, perdido: false, listoDesde: 0, porAnclar: [], distancia: null };
+        ref: null, fuente: null, visto: false, perdido: false, listoDesde: 0, porAnclar: [], distancia: null,
+        camino: [], ultCamino: 0, calibrado: false, avance: 0, muestras: [], alTocar: null, quieto: false, angulo: null,
+        k: ka || 1, kOrigen: ka ? 'aprendida' : null };
       s.lienzo = raiz.querySelector('canvas'); s.g = s.lienzo.getContext('2d');
       raiz.querySelector('[data-x]').onclick = function () { ses.end(); };
-      raiz.querySelector('[data-mas]').onclick = poner;
+      var mas = raiz.querySelector('[data-mas]');
+      // el punto se toma de lo que se veía justo antes de tocar (al tocar, el dedo mueve el teléfono)
+      mas.addEventListener('pointerdown', function () { if (s) s.alTocar = antesDeTocar(); });
+      mas.onclick = poner;
       raiz.querySelector('[data-deshacer]').onclick = deshacer;
       raiz.querySelector('[data-cerrar-fig]').onclick = cerrarFigura;
       ses.addEventListener('end', terminar);
@@ -124,19 +144,34 @@
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);   // transparente: se ve la cámara
     var pose = frame.getViewerPose(s.ref);
     s.perdido = !pose || !!pose.emulatedPosition;
-    // los puntos amarrados a un ancla siguen al ancla (ARCore corrige su mapa y el punto se queda en su lugar real)
+    // los puntos amarrados a un ancla se mueven con ella (ARCore corrige su mapa y el punto se queda en su lugar real).
+    // El punto no es justo el del ancla (es la mediana de antes de tocar): se guarda la diferencia y se mueve igual.
     todosLosPuntos().forEach(function (q) {
       if (!q.ancla || (frame.trackedAnchors && !frame.trackedAnchors.has(q.ancla))) return;
-      var ap = frame.getPose(q.ancla.anchorSpace, s.ref);
-      if (ap) { var o = ap.transform.position; q.p = { x: o.x, y: o.y, z: o.z }; }
+      var ap = frame.getPose(q.ancla.anchorSpace, s.ref); if (!ap) return;
+      var o = ap.transform.position;
+      if (!q.base) { q.base = { x: o.x, y: o.y, z: o.z }; q.p0 = q.p; return; }
+      q.p = { x: q.p0.x + o.x - q.base.x, y: q.p0.y + o.y - q.base.y, z: q.p0.z + o.z - q.base.z };
     });
     // los puntos que salieron de la profundidad (sin superficie) se amarran aquí, porque el ancla se pide al cuadro
     if (s.porAnclar.length && frame.createAnchor && window.XRRigidTransform) s.porAnclar.splice(0).forEach(function (q) {
       try { frame.createAnchor(new XRRigidTransform(q.p), s.ref).then(function (a) { q.ancla = a; }, function () {}); } catch (e) { /* sin ancla */ }
     });
     var ahora = Date.now();
-    if (s.perdido) s.listoDesde = 0; else if (!s.listoDesde) s.listoDesde = ahora;
-    s.listo = !!s.listoDesde && ahora - s.listoDesde >= LISTO_MS;
+    if (s.perdido) { s.listoDesde = 0; if (!s.calibrado) s.camino = []; }
+    else {
+      if (!s.listoDesde) s.listoDesde = ahora;
+      // la escala: hasta que el teléfono se haya movido lo suficiente y en varias direcciones (un 8)
+      if (!s.calibrado && ahora - s.ultCamino >= 50) {
+        var c = pose.transform.position; s.ultCamino = ahora;
+        // todo lo que se ha movido desde que reconoce el lugar: el avance nunca baja (se reinicia si se pierde la imagen)
+        s.camino.push({ t: ahora, x: c.x, y: c.y, z: c.z });
+        if (s.camino.length > 3000) s.camino.splice(1, 1);
+        var mv = R.movimiento(s.camino); s.avance = mv.progreso;
+        if (mv.listo) { s.calibrado = true; s.camino = []; if (navigator.vibrate) navigator.vibrate(20); }
+      }
+    }
+    s.listo = s.calibrado && !!s.listoDesde && ahora - s.listoDesde >= LISTO_MS;
     var hits = s.fuente && !s.perdido ? frame.getHitTestResults(s.fuente) : [];
     var sup = null, prof = null;
     if (hits.length) {
@@ -144,16 +179,34 @@
       sup = { p: { x: m[12], y: m[13], z: m[14] }, n: { x: m[4], y: m[5], z: m[6] } };
     }
     if (pose && !s.perdido && frame.getDepthInformation) {
-      try { var di = frame.getDepthInformation(pose.views[0]); if (di) prof = di.getDepthInMeters(0.5, 0.5); } catch (e) { /* sin profundidad */ }
+      try {   // mediana de un cuadrito de 5 × 5 alrededor del centro, no de un solo pixel
+        var di = frame.getDepthInformation(pose.views[0]);
+        if (di) {
+          var vals = [];
+          for (var i = -2; i <= 2; i++) for (var j = -2; j <= 2; j++) vals.push(di.getDepthInMeters(0.5 + i * 0.01, 0.5 + j * 0.01));
+          prof = R.medianaProfundidad(vals);
+        }
+      } catch (e) { /* sin profundidad */ }
     }
     var e = pose ? R.elegir(sup ? R.aCamara(pose.views[0].transform.inverse.matrix, sup.p) : null, prof) : { fuente: null };
-    if (e.fuente === 'plano') { s.mira = { p: sup.p, n: sup.n, fuente: 'plano' }; s.hit = hits[0]; }
+    var crudo = null, normal = null;
+    if (e.fuente === 'plano') { crudo = sup.p; normal = sup.n; s.hit = hits[0]; }
     else if (e.fuente === 'profundidad') {
       var cm = pose.views[0].transform.matrix, pw = R.aMundo(cm, e.p);
       var hacia = { x: cm[12] - pw.x, y: cm[13] - pw.y, z: cm[14] - pw.z }, l = Math.hypot(hacia.x, hacia.y, hacia.z) || 1;
-      s.mira = { p: pw, n: { x: hacia.x / l, y: hacia.y / l, z: hacia.z / l }, fuente: 'profundidad' }; s.hit = null;
-    } else { s.mira = null; s.hit = null; }
+      crudo = pw; normal = { x: hacia.x / l, y: hacia.y / l, z: hacia.z / l }; s.hit = null;
+    } else s.hit = null;
     s.distancia = e.p ? -e.p.z : null;
+    if (crudo) {
+      // la mira sin temblor: mediana de los últimos cuadros
+      s.muestras.push({ t: ahora, p: crudo });
+      if (s.muestras.length > 30) s.muestras.shift();
+      var ult = s.muestras.slice(-MIRA_N).map(function (x) { return x.p; });
+      s.mira = { p: R.mediana3(ult), n: normal, fuente: e.fuente };
+      var diez = s.muestras.slice(-10).map(function (x) { return x.p; });
+      s.quieto = diez.length >= 10 && R.dispersion(diez) <= Math.max(0.005, 0.005 * (s.distancia || 0));
+      s.angulo = e.fuente === 'plano' ? R.incidencia(pose.transform.position, s.mira.p, normal) : null;
+    } else { s.mira = null; s.muestras = []; s.quieto = false; s.angulo = null; }
     if (s.mira) s.visto = true;
     dibujar(pose);
   }
@@ -213,13 +266,13 @@
       qs.forEach(function (q, k) { if (k) g.lineTo(q.x, q.y); else g.moveTo(q.x, q.y); });
       g.closePath(); g.fill(); g.restore();
       var cx = 0, cy = 0; qs.forEach(function (q) { cx += q.x; cy += q.y; });
-      letrero({ x: cx / qs.length, y: cy / qs.length }, '≈ ' + area(R.superficie(tr.pts.map(function (q) { return q.p; }))), true);
+      letrero({ x: cx / qs.length, y: cy / qs.length }, '≈ ' + area(s.k * s.k * R.superficie(tr.pts.map(function (q) { return q.p; }))), true);
     });
     // las medidas fijas
     s.trazos.forEach(function (tr) {
       var p = tr.pts, n = p.length;
-      for (var i = 0; i + 1 < n; i++) letrero(linea(p[i].p, p[i + 1].p), medida(R.distancia(p[i].p, p[i + 1].p)));
-      if (tr.cerrada) letrero(linea(p[n - 1].p, p[0].p), medida(R.distancia(p[n - 1].p, p[0].p)));
+      for (var i = 0; i + 1 < n; i++) letrero(linea(p[i].p, p[i + 1].p), medida(s.k * R.distancia(p[i].p, p[i + 1].p)));
+      if (tr.cerrada) letrero(linea(p[n - 1].p, p[0].p), medida(s.k * R.distancia(p[n - 1].p, p[0].p)));
     });
     todosLosPuntos().forEach(function (q) {
       var c = pant(q.p); if (!c) return;
@@ -233,7 +286,7 @@
     var destino = s.pegado ? s.pegado.q.p : mira && mira.p;
     if (destino && s.activo != null) {
       var tr = s.trazos[s.activo], ult = tr.pts[tr.pts.length - 1].p;
-      letrero(linea(ult, destino, true), medida(R.distancia(ult, destino)), true);
+      letrero(linea(ult, destino, true), medida(s.k * R.distancia(ult, destino)), true);
     }
     if (s.pegado) {
       var q = pant(s.pegado.q.p);
@@ -245,7 +298,8 @@
       if (mira) {
         var aro = R.circulo(mira.p, mira.n, 0.04, 32).map(function (p) { return cam(p); });
         if (aro.every(function (c) { return c.z < -0.05; })) {
-          g.save(); g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 3; g.beginPath();
+          // firme (quieto) se ve completo; moviéndose, más tenue
+          g.save(); g.strokeStyle = s.quieto ? '#fff' : 'rgba(255,255,255,.55)'; g.lineWidth = 2.5; g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 3; g.beginPath();
           aro.forEach(function (c, k) { var w = R.aPantalla(P, c, W, H); if (k) g.lineTo(w.x, w.y); else g.moveTo(w.x, w.y); });
           g.closePath(); g.stroke(); g.restore();
         }
@@ -253,11 +307,20 @@
     }
     // el punto fijo del centro
     g.fillStyle = mira ? '#fff' : 'rgba(255,255,255,.5)'; g.beginPath(); g.arc(W / 2, H / 2, 4, 0, 7); g.fill();
+    if (!s.calibrado) {   // cuánto falta del 8
+      g.save(); g.lineWidth = 4; g.lineCap = 'round';
+      g.strokeStyle = 'rgba(255,255,255,.3)'; g.beginPath(); g.arc(W / 2, H / 2, 26, 0, 7); g.stroke();
+      g.strokeStyle = '#fff'; g.beginPath(); g.arc(W / 2, H / 2, 26, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * s.avance); g.stroke();
+      g.restore();
+    }
 
     msg.textContent = s.perdido ? 'Se perdió la imagen: mueve el teléfono despacio hacia donde estabas.' :
+      !s.calibrado ? 'Primero mueve el teléfono haciendo un 8 en el aire, despacio · ' + Math.round(s.avance * 100) + ' %' :
       !s.listo ? 'Mueve el teléfono despacio unos segundos…' :
-      mira && s.distancia > LEJOS_M ? 'Acércate: a más de ' + LEJOS_M + ' m la medida pierde precisión.' :
-      !mira ? (s.visto ? 'Apunta a una superficie.' : 'Mueve el teléfono despacio para reconocer el piso o la pared.') :
+      !mira ? (s.visto ? 'Apunta a una superficie.' : 'Apunta al piso o a la pared y mueve el teléfono despacio.') :
+      s.distancia > MAX_M ? 'Muy lejos: acércate a menos de ' + MAX_M + ' m para poner el punto.' :
+      s.angulo != null && s.angulo < ANGULO_MIN ? 'Ves la superficie muy de lado: ponte más enfrente.' :
+      s.distancia > AVISO_M ? 'A más de ' + AVISO_M + ' m mide menos bien: acércate si puedes.' :
       s.pegado && s.pegado.extremo === 'cerrar' ? 'Toca + para cerrar la figura.' :
       s.pegado ? 'Toca + para seguir desde este punto.' :
       s.activo != null ? 'Lleva el punto al final y toca +' :
@@ -274,18 +337,25 @@
       if (tr && tr.pts.length >= LIMITE_FIGURA) { TT.aviso('Gratis: hasta ' + LIMITE_FIGURA + ' puntos por figura. Lleva la mira al primer punto para cerrarla.', 5000); return null; }
       if (cupo().quedan <= 0) { TT.aviso('Ya usaste los puntos gratis de ' + (cupo().hoy >= 4 ? 'hoy' : 'la semana') + '. Con Pro no hay límite.', 5000); return null; }
     }
-    var q = { p: s.mira.p, ancla: null, t: null };
+    if (s.distancia > MAX_M) { TT.aviso('Muy lejos: acércate a menos de ' + MAX_M + ' m para poner el punto.'); return null; }
+    var at = s.alTocar; s.alTocar = null;
+    var q = { p: at && Date.now() - at.t < 2000 && at.p ? at.p : s.mira.p, ancla: null, t: null };
     if (!pro()) { q.t = Date.now(); TT.guardar(CLAVE_REGISTRO, registro().concat([q.t])); }
     if (s.hit && s.hit.createAnchor) s.hit.createAnchor().then(function (a) { q.ancla = a; }, function () {});
     else s.porAnclar.push(q);
     return q;
+  }
+  /** La mira justo antes de tocar +: mediana de los últimos 8 cuadros. */
+  function antesDeTocar() {
+    var m = s.muestras.slice(-8).map(function (x) { return x.p; });
+    return m.length ? { t: Date.now(), p: R.mediana3(m) } : null;
   }
   function devolver(q) { if (q && q.t) TT.guardar(CLAVE_REGISTRO, registro().filter(function (x) { return x !== q.t; })); if (q && q.ancla && q.ancla.delete) q.ancla.delete(); }
 
   function poner() {
     if (!s) return;
     if (s.perdido || !s.mira) { TT.aviso('Todavía no encuentro la superficie: mueve el teléfono despacio.'); return; }
-    if (!s.listo) { TT.aviso('Espera un momento: el teléfono todavía está reconociendo el lugar.'); return; }
+    if (!s.listo) { TT.aviso(s.calibrado ? 'Espera un momento: el teléfono todavía está reconociendo el lugar.' : 'Primero mueve el teléfono haciendo un 8 en el aire, despacio, hasta que se llene el círculo.'); return; }
     var pg = s.pegado, q;
     if (s.activo == null) {
       if (pg) {   // seguir desde un punto que ya está: no cuenta como punto nuevo
@@ -334,33 +404,77 @@
 
   function terminar() {
     if (!s) return;
-    var trazos = s.trazos.filter(function (tr) { return tr.pts.length >= 2; });
+    var datos = { k: s.k, origen: s.kOrigen, trazos: s.trazos.filter(function (tr) { return tr.pts.length >= 2; }).map(function (tr) {
+      return { p: tr.pts.map(function (q) { return q.p; }), cerrada: tr.cerrada };
+    }) };
     s.raiz.remove(); s = null;
-    if (!trazos.length) return;
-    var renglones = [], copia = [];
-    trazos.forEach(function (tr, k) {
-      var p = tr.pts.map(function (q) { return q.p; }), lados = [];
-      for (var i = 0; i + 1 < p.length; i++) lados.push(R.distancia(p[i], p[i + 1]));
-      if (tr.cerrada) lados.push(R.distancia(p[p.length - 1], p[0]));
-      var nombre = trazos.length > 1 ? (tr.cerrada ? 'Figura ' : 'Medida ') + (k + 1) : '';
+    if (datos.trazos.length) resultados(datos);
+  }
+  function ladosDe(tr) {
+    var p = tr.p, l = [];
+    for (var i = 0; i + 1 < p.length; i++) l.push(R.distancia(p[i], p[i + 1]));
+    if (tr.cerrada) l.push(R.distancia(p[p.length - 1], p[0]));
+    return l;
+  }
+  /** d = {trazos: [{p, cerrada}], k, origen: 'aprendida'|'conocida'|null, conocida}; las medidas guardadas van sin corregir. */
+  function resultados(d) {
+    var k = d.k || 1, renglones = [], copia = [], segs = [];
+    d.trazos.forEach(function (tr, i) {
+      var lados = ladosDe(tr), n = tr.p.length;
+      var nombre = d.trazos.length > 1 ? (tr.cerrada ? 'Figura ' : 'Medida ') + (i + 1) : '';
       if (tr.cerrada) {
-        var a = R.superficie(p), per = lados.reduce(function (x, y) { return x + y; }, 0);
+        var a = k * k * R.superficie(tr.p), per = k * lados.reduce(function (x, y) { return x + y; }, 0);
         renglones.push('<div class="resultado" translate="no"><b>≈ ' + area(a) + '</b><small>' + (nombre ? nombre + ' · ' : '') + 'Perímetro ' + medida(per) + '</small></div>');
         copia.push((nombre || 'Figura') + ': ' + TT.num(a, 2) + ' m² (aproximada), perímetro ' + medida(per));
       } else if (nombre) renglones.push('<h3 style="font-size:16px;margin-top:12px">' + nombre + '</h3>');
-      renglones.push('<ul class="lista" translate="no">' + lados.map(function (d, j) {
-        var de = j + 1, a2 = j + 2 > p.length ? 1 : j + 2;
-        copia.push(de + '–' + a2 + ': ' + medida(d));
-        return '<li><span class="crece">' + de + '–' + a2 + '</span><b>' + medida(d) + '</b></li>';
+      renglones.push('<ul class="lista" translate="no">' + lados.map(function (l, j) {
+        var et = (j + 1) + '–' + (j + 2 > n ? 1 : j + 2);
+        segs.push({ nombre: (nombre ? nombre + ' · ' : '') + et, crudo: l });
+        copia.push((nombre ? nombre + ' ' : '') + et + ': ' + medida(k * l));
+        return '<li><span class="crece">' + et + '</span><b>' + medida(k * l) + '</b></li>';
       }).join('') + '</ul>');
     });
-    var v = TT.ventana(TT.cabecera('Lo que mediste') + renglones.join('') +
+    var nota = k === 1 ? '' : '<p class="discreto" translate="no">Corregido ×' + TT.num(k, 3) + ' ' +
+      (d.origen === 'aprendida' ? 'con lo que tu teléfono aprendió de tus medidas conocidas.' : 'con ' + TT.esc(d.conocida || 'una medida conocida') + '.') +
+      ' <button class="btn chico" id="rg-sin">Ver sin corregir</button></p>';
+    var v = TT.ventana(TT.cabecera('Lo que mediste') + renglones.join('') + nota +
       '<p class="nota">Error de unos centímetros. ' + TT.esc(TT.AVISO_APROX) + '</p>' +
+      '<div class="fila" style="margin-top:8px"><button class="btn chico" id="rg-conocida">Corregir con algo que sé cuánto mide</button></div>' +
       '<div class="acciones"><button class="btn" id="rg-copiar">Copiar</button><button class="btn principal" id="rg-otra">Medir otra</button></div>');
     v.querySelector('#rg-otra').onclick = function () { TT.cerrarVentana(); ventanaEmpezar(); };
     v.querySelector('#rg-copiar').onclick = function () {
-      var t = copia.join('\n');
+      var t = copia.concat(k === 1 ? [] : ['(corregido ×' + TT.num(k, 3) + ')']).join('\n');
       (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { TT.aviso('Copiado.'); }, function () { TT.aviso('No se pudo copiar.'); });
+    };
+    if (k !== 1) v.querySelector('#rg-sin').onclick = function () { resultados({ trazos: d.trazos, k: 1, origen: null }); };
+    v.querySelector('#rg-conocida').onclick = function () { ventanaConocida(d, segs); };
+  }
+  /** Corregir con algo de medida conocida: factor = real / medido; se guarda para que el teléfono aprenda. */
+  function ventanaConocida(d, segs) {
+    var k = d.k || 1;
+    var v = TT.ventana(TT.cabecera('Corregir con algo que sé cuánto mide') +
+      '<p class="discreto">Si mediste algo cuya medida conoces (una loseta, una hoja, una puerta), escógelo y escribe cuánto mide de verdad: ' +
+      'se corrigen todas las medidas de esta vez. Mientras más largo, mejor (30 cm o más). Si varias correcciones salen parecidas, ' +
+      'tu teléfono las aprende y corrige solo las siguientes veces.</p>' +
+      '<label class="campo">¿Cuál medida?<select id="rg-seg">' + segs.map(function (g, i) {
+        return '<option value="' + i + '">' + TT.esc(g.nombre) + ': ' + medida(k * g.crudo) + '</option>';
+      }).join('') + '</select></label>' +
+      '<div class="fila" style="align-items:flex-end"><label class="campo crece">Mide de verdad<input id="rg-real" inputmode="decimal"></label>' +
+      '<label class="campo">Unidad<select id="rg-u"><option value="cm">cm</option><option value="m">m</option></select></label></div>' +
+      '<div class="aviso error" id="rg-err" hidden></div>' +
+      '<div class="acciones"><button class="btn" id="rg-volver">Volver</button><button class="btn principal" id="rg-aplicar">Corregir</button></div>');
+    var sel = v.querySelector('#rg-seg'), u = v.querySelector('#rg-u'), err = v.querySelector('#rg-err');
+    function unidad() { u.value = k * segs[+sel.value].crudo < 1 ? 'cm' : 'm'; }
+    sel.onchange = unidad; unidad();
+    v.querySelector('#rg-volver').onclick = function () { resultados(d); };
+    v.querySelector('#rg-aplicar').onclick = function () {
+      var g = segs[+sel.value], real = numero(v.querySelector('#rg-real').value) * (u.value === 'cm' ? 0.01 : 1), kn;
+      try { kn = R.escala(g.crudo, real); } catch (e) { err.textContent = e.message; err.hidden = false; return; }
+      var antes = aprendida();
+      if (g.crudo >= LARGO_MIN_ESCALA) TT.guardar(CLAVE_ESCALAS, escalas().concat([{ k: kn, largo: g.crudo, fecha: Date.now() }]).slice(-20));
+      resultados({ trazos: d.trazos, k: kn, origen: 'conocida', conocida: g.nombre + ' = ' + medida(real) });
+      if (!antes && aprendida()) TT.aviso('Ya van varias correcciones parecidas: desde ahora tu teléfono corrige solo.', 6000);
+      else if (g.crudo < LARGO_MIN_ESCALA) TT.aviso('Corregido. Para que tu teléfono aprenda, usa algo de 30 cm o más.', 5000);
     };
   }
 

@@ -8,8 +8,24 @@
  *   recortar(Va, Vb, cerca)         una línea que pasa por detrás del teléfono se corta en el plano de enfrente
  *   circulo(centro, normal, r, n)   puntos de un círculo sobre una superficie (la mira)
  *   cupo(registro, ahora, límites)  cuántos puntos gratis quedan hoy y en la semana
- *   elegir(plano, prof, tol)        qué punto usar: el de la superficie o el de la profundidad de la cámara
+ *   elegir(plano, prof, opc)        qué punto usar: el de la superficie o el de la profundidad de la cámara
  *   aMundo(pose, c)                 punto de la cámara → mundo (pose = la matriz de la cámara)
+ *   mediana3(puntos)                mediana por eje (la mira sin temblor), dispersion(puntos) qué tanto tiembla
+ *   medianaProfundidad(valores)     profundidad de un cuadrito alrededor del centro, sin los valores sueltos
+ *   movimiento(muestras, mínimos)   si ya se movió el teléfono lo suficiente para que calcule bien la escala
+ *   escala(medida, real)            factor para corregir con algo de medida conocida
+ *   escalaAprendida(factores)       la corrección de este teléfono, solo si varias correcciones coinciden
+ *   incidencia(camara, punto, normal)  con qué ángulo se ve la superficie (90° = de frente, 0° = de canto)
+ * De dónde salen las reglas (investigación, 2026-12):
+ *  - Con una sola cámara la escala se calcula con el acelerómetro y necesita movimiento variado: en línea recta
+ *    9.2 % de error, en círculo 6.4 %, en forma de 8 4.8 % (Quantifying Motion Excitation for Metric Scale
+ *    Observability in Monocular VIO). Por eso al empezar se pide mover el teléfono en forma de 8.
+ *  - La mira se suaviza con la mediana de los últimos golpes (como meaSure, mediana de 5) y el punto se toma de lo que
+ *    se veía justo antes de tocar +, porque el dedo mueve el teléfono.
+ *  - Superficie contra profundidad: si coinciden a 2 cm, la superficie; si no, la más cercana (la línea de vista
+ *    choca primero con lo más cercano; un plano "alargado" queda detrás).
+ *  - ARCore puede equivocarse en la escala unos por ciento, distinto en cada sesión: la corrección con una medida
+ *    conocida vale para esa sesión (factor entre 0.5 y 2, como meaSure).
  */
 (function (raiz, fabrica) {
   var modulo = fabrica();
@@ -122,22 +138,116 @@
    * medida en el centro de la imagen.
    * @param {{x,y,z}|null} plano  el punto de la superficie en coordenadas de la cámara (se ve hacia −z)
    * @param {number|null} prof  la profundidad en el centro, en metros (0 o null = no hay)
-   * @param {number} [tol=0.15]  diferencia relativa aceptada
+   * @param {{abs?: number, rel?: number}} [opc]  cuánto pueden diferir y seguir "de acuerdo": lo mayor de abs (2 cm)
+   *   y rel (3 % de la distancia)
    * @returns {{fuente: 'plano'|'profundidad'|null, p: {x,y,z}|null, diferencia: number|null}}
-   *   Si están de acuerdo, el de la superficie (es más estable); si no, el de la profundidad; si solo hay uno, ese.
+   *   diferencia = (superficie − profundidad) / profundidad. De acuerdo: la superficie (es más estable). En
+   *   desacuerdo: la más cercana. Si solo hay una, esa.
    */
-  function elegir(plano, prof, tol) {
-    tol = tol == null ? 0.15 : tol;
+  function elegir(plano, prof, opc) {
+    opc = opc || {};
+    var abs = opc.abs == null ? 0.02 : opc.abs, rel = opc.rel == null ? 0.03 : opc.rel;
     var hayP = Number.isFinite(prof) && prof > 0.05;
     var hayS = plano && valido(plano) && plano.z < -0.05;
     var porProf = hayP ? { x: 0, y: 0, z: -prof } : null;
     if (!hayS && !hayP) return { fuente: null, p: null, diferencia: null };
     if (!hayS) return { fuente: 'profundidad', p: porProf, diferencia: null };
     if (!hayP) return { fuente: 'plano', p: plano, diferencia: null };
-    var dif = (-plano.z - prof) / prof;
-    return Math.abs(dif) <= tol ? { fuente: 'plano', p: plano, diferencia: dif } : { fuente: 'profundidad', p: porProf, diferencia: dif };
+    var ds = -plano.z, dif = (ds - prof) / prof;
+    if (Math.abs(ds - prof) <= Math.max(abs, rel * prof)) return { fuente: 'plano', p: plano, diferencia: dif };
+    return ds < prof ? { fuente: 'plano', p: plano, diferencia: dif } : { fuente: 'profundidad', p: porProf, diferencia: dif };
+  }
+
+  function medianaDe(v) {
+    var a = v.slice().sort(function (x, y) { return x - y; }), n = a.length;
+    return n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2;
+  }
+  /** Mediana por eje de varios puntos 3D: quita los saltos sin el retraso de un promedio. null si no hay. */
+  function mediana3(puntos) {
+    var P = (puntos || []).filter(valido);
+    if (!P.length) return null;
+    return { x: medianaDe(P.map(function (p) { return p.x; })), y: medianaDe(P.map(function (p) { return p.y; })),
+      z: medianaDe(P.map(function (p) { return p.z; })) };
+  }
+  /** Lo más lejos que queda un punto de la mediana (qué tanto tiembla la mira), en metros. */
+  function dispersion(puntos) {
+    var m = mediana3(puntos); if (!m) return null;
+    return puntos.filter(valido).reduce(function (s, p) { return Math.max(s, largo(resta(p, m))); }, 0);
+  }
+  /** Mediana de las profundidades válidas (> 5 cm) de un cuadrito; null si menos de la mitad son válidas. */
+  function medianaProfundidad(valores) {
+    var v = (valores || []).filter(function (x) { return Number.isFinite(x) && x > 0.05; });
+    if (!v.length || v.length * 2 < (valores || []).length) return null;
+    return medianaDe(v);
+  }
+
+  /**
+   * ¿Ya se movió el teléfono lo suficiente para calcular bien la escala? Con una sola cámara la escala sale del
+   * acelerómetro y necesita movimiento en más de una dirección (un 8 o un círculo), no en línea recta.
+   * @param {{t, x, y, z}[]} muestras  posiciones de la cámara (t en ms, metros)
+   * @param {{segundos?, recorrido?, ancho?}} [min]  por omisión 2.5 s, 0.6 m de recorrido y 15 cm de ancho (el 2.º
+   *   lado más largo de la caja que envuelve el movimiento: en línea recta es 0)
+   * @returns {{duracion, recorrido, ancho, progreso, listo}} progreso de 0 a 1
+   */
+  function movimiento(muestras, min) {
+    min = min || {};
+    var S = (min.segundos == null ? 2.5 : min.segundos), Rm = (min.recorrido == null ? 0.6 : min.recorrido), A = (min.ancho == null ? 0.15 : min.ancho);
+    var M = (muestras || []).filter(function (m) { return valido(m) && Number.isFinite(m.t); });
+    if (M.length < 2) return { duracion: 0, recorrido: 0, ancho: 0, progreso: 0, listo: false };
+    var rec = 0, lo = { x: M[0].x, y: M[0].y, z: M[0].z }, hi = { x: M[0].x, y: M[0].y, z: M[0].z };
+    for (var i = 1; i < M.length; i++) {
+      rec += largo(resta(M[i], M[i - 1]));
+      ['x', 'y', 'z'].forEach(function (k) { lo[k] = Math.min(lo[k], M[i][k]); hi[k] = Math.max(hi[k], M[i][k]); });
+    }
+    var lados = [hi.x - lo.x, hi.y - lo.y, hi.z - lo.z].sort(function (a, b) { return b - a; });
+    var dur = (M[M.length - 1].t - M[0].t) / 1000;
+    var prog = Math.min(1, dur / S, rec / Rm, lados[1] / A);
+    return { duracion: dur, recorrido: rec, ancho: lados[1], progreso: Math.max(0, prog), listo: prog >= 1 };
+  }
+
+  /**
+   * Corrección con algo de medida conocida: factor k = real / medida. Las longitudes se multiplican por k y las
+   * superficies por k². Fuera de 0.5–2 no es un error de escala sino una medida equivocada: se avisa.
+   */
+  function escala(medida, real) {
+    if (!Number.isFinite(medida) || medida <= 0) throw new Error('Escoge una medida de la lista.');
+    if (!Number.isFinite(real) || real <= 0) throw new Error('Escribe cuánto mide de verdad (un número mayor que cero).');
+    var k = real / medida;
+    if (k < 0.5 || k > 2) throw new Error('La diferencia es demasiado grande para ser de la cámara: revisa que escogiste la medida correcta.');
+    return k;
+  }
+
+  /**
+   * "Se va entrenando": cada corrección con una medida conocida se guarda. Si de las últimas 5 hay al menos 3 que
+   * coinciden (a 2 % de la mediana), el teléfono tiene un error de escala propio y se corrige solo con la mediana de
+   * esas. Si no coinciden, el error cambia de una vez a otra (así es ARCore) y no se corrige nada.
+   * @param {number[]} factores  del más viejo al más nuevo
+   * @returns {number|null}
+   */
+  function escalaAprendida(factores, opc) {
+    opc = opc || {};
+    var tol = opc.tol == null ? 0.02 : opc.tol, min = opc.minimo == null ? 3 : opc.minimo;
+    var k = (factores || []).filter(function (x) { return Number.isFinite(x) && x >= 0.5 && x <= 2; }).slice(-5);
+    if (k.length < min) return null;
+    var med = medianaDe(k), juntos = k.filter(function (x) { return Math.abs(x - med) <= tol * med; });
+    return juntos.length >= min ? medianaDe(juntos) : null;
+  }
+
+  /**
+   * Ángulo entre la línea de vista y la superficie, en grados: 90 = de frente, 0 = de canto. De canto, un error
+   * pequeño en la imagen se vuelve grande en la superficie (crece como 1 / seno del ángulo).
+   * @returns {number|null}
+   */
+  function incidencia(camara, punto, normal) {
+    if (!valido(camara) || !valido(punto) || !valido(normal)) return null;
+    var v = resta(punto, camara), lv = largo(v), ln = largo(normal);
+    if (lv < 1e-9 || ln < 1e-9) return null;
+    var s = Math.abs((v.x * normal.x + v.y * normal.y + v.z * normal.z) / (lv * ln));
+    return Math.asin(Math.min(1, s)) * 180 / Math.PI;
   }
 
   return { distancia: distancia, superficie: superficie, proyectar: proyectar, aCamara: aCamara, aPantalla: aPantalla,
-    recortar: recortar, circulo: circulo, cupo: cupo, elegir: elegir, aMundo: aMundo };
+    recortar: recortar, circulo: circulo, cupo: cupo, elegir: elegir, aMundo: aMundo,
+    mediana3: mediana3, dispersion: dispersion, medianaProfundidad: medianaProfundidad, movimiento: movimiento, escala: escala,
+    escalaAprendida: escalaAprendida, incidencia: incidencia };
 });
