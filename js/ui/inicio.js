@@ -40,7 +40,7 @@
   $('#menu').addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-menu]'); if (!b) return;
     $('#menu').close();
-    ({ abrir: function () { TT.ir('terreno'); }, posicion: ventanaPosicion, ajustes: ventanaAjustes, pro: function () { Pro.mostrar(); }, novedades: ventanaNovedades, acerca: ventanaAcerca })[b.dataset.menu]();
+    ({ abrir: function () { TT.ir('terreno'); }, fotos: function () { TT.ir('fotos'); }, posicion: ventanaPosicion, ajustes: ventanaAjustes, pro: function () { Pro.mostrar(); }, novedades: ventanaNovedades, acerca: ventanaAcerca })[b.dataset.menu]();
   });
 
   function ventanaPosicion() {

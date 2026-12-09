@@ -8,6 +8,12 @@ Las medidas son aproximadas: no es un plano oficial. Para un plano legal, contra
 
 ## Novedades
 
+### 1.2.1 (2026-12-09)
+
+- Medir con la cámara: la mira vuelve a pegarse solo a superficies; así medía bien las distancias cortas.
+- Medir: junto a Tomar punto está Foto. La foto se guarda con sus datos y abajo sale una barra para escribirle una nota.
+- Las fotos y su reporte en PDF están en el menú.
+
 ### 1.2.0 (2026-12-09)
 
 - Medir con la cámara: cada medida se queda fija en su lugar, como en el iPhone. Para seguir desde un punto, pon la mira encima y toca +.

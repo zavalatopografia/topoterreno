@@ -163,6 +163,55 @@
       };
     }).catch(function (e) { TT.aviso(e.message, 5000); });
   }
+  // ---------- foto rápida desde Medir: se guarda al momento y abajo sale una barra para escribirle texto ----------
+  var rapida = null;
+  function tomarRapida(extra) {
+    if (!rapida) {
+      rapida = document.createElement('input');
+      rapida.type = 'file'; rapida.accept = 'image/*'; rapida.setAttribute('capture', 'environment'); rapida.hidden = true;
+      document.body.appendChild(rapida);
+      rapida.onchange = function () {
+        var a = rapida.files && rapida.files[0]; rapida.value = '';
+        if (a) guardarRapida(a, rapida.datos);
+      };
+    }
+    var d = datosAhora();
+    if (extra) Object.keys(extra).forEach(function (k) { if (extra[k] != null && extra[k] !== '') d[k] = extra[k]; });
+    rapida.datos = d;   // el lugar es donde estabas al tocar el botón
+    rapida.click();
+  }
+  function guardarRapida(archivo, datos) {
+    var im, foto;
+    cargarImagen(archivo).then(function (i) { im = i; return sellar(im, datos); }).then(function (s) {
+      foto = { id: datos.fecha + '-' + Math.random().toString(36).slice(2, 7), datos: datos, blob: s.blob, ancho: s.ancho, alto: s.alto };
+      return tx('readwrite', function (st) { return st.put(foto); });
+    }).then(function () {
+      enGaleria(foto);
+      document.dispatchEvent(new CustomEvent('tt:foto', { detail: foto }));
+      barraTexto(foto, im);
+    }).catch(function (e) { TT.aviso(e.message, 5000); });
+  }
+  function barraTexto(foto, im) {
+    var viejo = document.querySelector('.barra-foto'); if (viejo) viejo.remove();
+    var url = URL.createObjectURL(foto.blob), b = document.createElement('div');
+    b.className = 'barra-foto';
+    b.innerHTML = '<img alt="" src="' + url + '"><input maxlength="200" placeholder="Nota de la foto (opcional)">' +
+      '<button class="btn principal chico">Listo</button>';
+    document.body.appendChild(b);
+    var inp = b.querySelector('input');
+    function cerrar() { b.remove(); URL.revokeObjectURL(url); }
+    b.querySelector('button').onclick = function () {
+      var t = inp.value.trim();
+      if (!t) return cerrar();
+      foto.datos.nota = t;
+      sellar(im, foto.datos).then(function (s) {   // el texto también va en el sello de la foto
+        foto.blob = s.blob; foto.ancho = s.ancho; foto.alto = s.alto;
+        return tx('readwrite', function (st) { return st.put(foto); });
+      }).then(function () { cerrar(); enGaleria(foto); TT.aviso('Texto agregado a la foto.'); }).catch(function (e) { TT.aviso(e.message, 5000); });
+    };
+    inp.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') b.querySelector('button').click(); });
+  }
+
   /** En Android, el puente guarda una copia en la galería (Imágenes/TopoTerreno). En la web se comparte desde la foto. */
   function enGaleria(f) {
     try {
@@ -261,5 +310,5 @@
     },
     salir: function () {}
   });
-  window.Fotos = { _sellar: sellar, _datosAhora: datosAhora };
+  window.Fotos = { tomarRapida: tomarRapida, cuantas: function () { return cargar().then(function () { return lista.length; }); }, _sellar: sellar, _datosAhora: datosAhora };
 })();

@@ -5,8 +5,8 @@
  *   un punto, se pone la mira sobre él (se pega solo) y se toca "+". Si se termina en el primer punto, se cierra la
  *   figura y sale la superficie.
  * Usa la realidad aumentada del navegador (WebXR con ARCore: Chrome en Android). Cada punto queda amarrado a un
- * "ancla" de ARCore para que no se mueva cuando el teléfono corrige su mapa. La mira prefiere los puntos que la cámara
- * reconoce en la superficie y luego los planos (un plano se alarga más allá de lo que se ve y puede dar medidas largas).
+ * "ancla" de ARCore para que no se mueva cuando el teléfono corrige su mapa. La mira se pega a las superficies (planos)
+ * que reconoce ARCore. (Se probó pegarla también a los puntos sueltos que ve la cámara y medía de más: 50 cm → 68 cm.)
  * Las cuentas están en js/cogo/regla.js.
  * Gratis: 4 puntos por figura, 4 puntos al día y 12 a la semana (seguir desde un punto que ya está no cuenta).
  * Pro: sin límite. La imagen de la cámara no sale del teléfono.
@@ -101,10 +101,7 @@
       ses.updateRenderState({ baseLayer: new XRWebGLLayer(ses, gl) });
       return Promise.all([ses.requestReferenceSpace('local'), ses.requestReferenceSpace('viewer')]).then(function (r) {
         s.ref = r[0];
-        // primero los puntos reconocidos en la superficie, luego los planos; si el navegador no acepta la lista, solo planos
-        return ses.requestHitTestSource({ space: r[1], entityTypes: ['point', 'plane'] }).catch(function () {
-          return ses.requestHitTestSource({ space: r[1] });
-        });
+        return ses.requestHitTestSource({ space: r[1], entityTypes: ['plane'] });
       }).then(function (fuente) { s.fuente = fuente; ses.requestAnimationFrame(cuadro); botones(); });
     }).catch(function (e) {
       raiz.remove(); s = null;

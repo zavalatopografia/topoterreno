@@ -95,7 +95,7 @@
           '<p class="sub">' + (caminar ? 'Se guarda un punto cada ' + cada + ' que avanzas' + (n ? ' (<span id="m-falta" translate="no">' + faltaTexto() + '</span>)' : '') +
             '. En cada esquina toca Tomar punto aquí. Al volver al inicio toca Terminar.' :
             'Párate en una esquina y toca Empezar. Se guarda un punto cada ' + cada + ' que avanzas, y puedes tomar uno cuando quieras.') + '</p>' +
-          '<div class="acciones">' + (caminar ? '<button class="btn" id="m-aqui"><svg class="ico ch"><use href="#i-mas"/></svg>Tomar punto aquí</button><button class="btn principal" id="m-terminar">Terminar</button>' :
+          '<div class="acciones">' + (caminar ? '<button class="btn" id="m-foto"><svg class="ico ch"><use href="#i-camara"/></svg>Foto</button><button class="btn" id="m-aqui"><svg class="ico ch"><use href="#i-mas"/></svg>Tomar punto aquí</button><button class="btn principal" id="m-terminar">Terminar</button>' :
             (n ? '<button class="btn" id="m-borrar">Borrar</button>' : '') + '<button class="btn principal" id="m-empezar">Empezar</button>') + '</div>';
       } else {
         h += '<div class="fila" style="margin-top:10px;justify-content:space-between"><h2>' + (n ? n + (n === 1 ? ' punto' : ' puntos') : 'Medir esquina por esquina') + '</h2>' +
@@ -103,9 +103,11 @@
             n === 2 ? '<span class="num" translate="no">' + TT.metros(T.distancia(m.puntos[0], m.puntos[1])) + '</span>' : '') + '</div>' +
           '<p class="sub">' + (n ? 'Camina a la siguiente esquina y toca Tomar punto.' : 'Párate en la primera esquina y toca Tomar punto.') + '</p>' +
           '<div class="acciones">' +
-          '<button class="btn" id="m-unir"' + (n < 2 ? ' hidden' : '') + '><svg class="ico ch"><use href="#i-unir"/></svg>Unir puntos</button>' +
+          '<button class="btn" id="m-foto"><svg class="ico ch"><use href="#i-camara"/></svg>Foto</button>' +
           '<button class="btn principal" id="m-tomar"><svg class="ico ch"><use href="#i-mas"/></svg><span>Tomar punto</span></button></div>' +
-          (n ? '<div class="fila" style="justify-content:space-between;margin-top:6px"><button class="btn chico" id="m-deshacer"><svg class="ico ch"><use href="#i-deshacer"/></svg>Quitar el último</button>' +
+          (n ? '<div class="fila" style="justify-content:space-between;margin-top:6px;flex-wrap:wrap;gap:6px">' +
+            (n >= 2 ? '<button class="btn chico" id="m-unir"><svg class="ico ch"><use href="#i-unir"/></svg>Unir puntos</button>' : '') +
+            '<button class="btn chico" id="m-deshacer"><svg class="ico ch"><use href="#i-deshacer"/></svg>Quitar el último</button>' +
             '<button class="btn chico" id="m-borrar">Empezar de nuevo</button></div>' : guardadas());
       }
     }
@@ -137,6 +139,7 @@
     en('m-seguir', function () { m.abierta = false; m.orden = null; guardarActual(); render(); });
     en('m-continuar', continuar);
     en('m-aqui', puntoAqui);
+    en('m-foto', tomarFoto);
     en('m-armar', function () { m.armando = []; render(); });
     en('m-cancelar', function () { m.armando = null; render(); });
     en('m-exportar', exportar);
@@ -224,6 +227,12 @@
     document.addEventListener('tt:posicion', caminar);
     if (TT.pos.ultimo) caminar({ detail: TT.pos.ultimo });
     render();
+  }
+  /** Una foto con datos sin salir de la medición; dice junto a qué punto se tomó. */
+  function tomarFoto() {
+    if (!window.Fotos) return;
+    var ult = m.puntos[m.puntos.length - 1];
+    Fotos.tomarRapida({ cercano: ult ? 'Medición: junto al punto ' + ult.nombre : '' });
   }
   /** Caminando: un punto donde estás ahora, sin esperar a avanzar. */
   function puntoAqui() {
