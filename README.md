@@ -8,6 +8,11 @@ Las medidas son aproximadas: no es un plano oficial. Para un plano legal, contra
 
 ## Novedades
 
+### 1.1.0 (2026-12-09)
+
+- Medir con la cámara: como una regla, pones un punto y otro y te da la distancia; si cierras la figura, la superficie. Funciona en Android con Chrome.
+- Al abrir la app por primera vez te pide los permisos de ubicación y cámara con la ventana del teléfono, y te los vuelve a pedir si una función los necesita.
+
 ### 1.0.0 (2026-12-09)
 
 - Primera versión de TopoTerreno.

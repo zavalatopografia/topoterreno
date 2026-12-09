@@ -9,6 +9,7 @@
 
   // ---------- inicio ----------
   TT.$$('[data-ir]').forEach(function (b) { b.addEventListener('click', function () { TT.ir(b.dataset.ir); }); });
+  $('#abrir-regla').onclick = function () { Regla.abrir(); };
   $('#abrir-menu').onclick = function () { $('#menu').showModal(); };
   $('#chip-gps').onclick = ventanaPosicion;
   $('#mapa-gps').onclick = ventanaPosicion;
@@ -22,7 +23,9 @@
   document.addEventListener('tt:fuente', actualizarChips);
   actualizarChips();
 
-  // El GPS se enciende al entrar a una función (así el permiso se pide cuando tiene sentido)
+  // La primera vez: para qué se usan la ubicación y la cámara, y un botón para permitirlos (como cualquier app)
+  setTimeout(Permisos.bienvenida, 600);
+  // El GPS se enciende al entrar a una función
   document.addEventListener('tt:pantalla', function (ev) { if (ev.detail !== 'inicio') TT.pos.iniciar(); });
 
   // ---------- croquis: botones de arriba y del lado ----------

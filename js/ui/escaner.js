@@ -75,7 +75,9 @@
       }
       ciclo();
     }, function (e) {
-      msg.textContent = e && e.name === 'NotAllowedError' ? 'Permite que TopoTerreno use la cámara, o elige una foto del QR.' : 'No se pudo abrir la cámara. Elige una foto del QR.';
+      if (!(e && e.name === 'NotAllowedError')) { msg.textContent = 'No se pudo abrir la cámara. Elige una foto del QR.'; return; }
+      cerrar();
+      Permisos.asegurar('camara', 'Para leer el QR del plano, TopoTerreno necesita la cámara. También puedes elegir una foto del QR.').then(function (si) { if (si) abrir(alLeer); });
     });
   }
 

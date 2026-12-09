@@ -31,10 +31,20 @@
       avisar({ lat: g.coords.latitude, lon: g.coords.longitude, alt: g.coords.altitude, precision: g.coords.accuracy,
         sigma: g.coords.accuracy / 2.45, calidad: 'telefono', fuente: 'telefono', hora: g.timestamp || Date.now() });
     }, function (e) {
-      errorGps = e.code === 1 ? 'Permite que TopoTerreno use tu ubicación (en los permisos del teléfono).' :
+      if (e.code === 1) faltaPermiso();
+      errorGps = e.code === 1 ? 'Falta el permiso de ubicación.' :
         e.code === 3 ? 'El GPS tarda en responder. Sal a un lugar abierto, lejos de techos.' : 'No se pudo leer el GPS. Revisa que la ubicación esté encendida.';
       document.dispatchEvent(new CustomEvent('tt:posicion', { detail: null }));
     }, { enableHighAccuracy: true, maximumAge: 0, timeout: 30000 });
+  }
+  // sin permiso: se muestra la ventana del teléfono para permitirlo (una vez por cada vez que se abre la app)
+  var yaPedido = false;
+  function faltaPermiso() {
+    if (yaPedido || !window.Permisos) return;
+    yaPedido = true;
+    Permisos.asegurar('ubicacion', 'TopoTerreno necesita tu ubicación para saber dónde estás en tu terreno, medir y trazar.').then(function (si) {
+      if (si) { detenerTelefono(); iniciarTelefono(); }
+    });
   }
   function detenerTelefono() { if (vigia != null && navigator.geolocation) navigator.geolocation.clearWatch(vigia); vigia = null; }
 
