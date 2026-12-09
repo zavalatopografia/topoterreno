@@ -1,0 +1,92 @@
+/*
+ * TopoTerreno · archivos que exporta: CSV, KML (Google Earth) y DXF (AutoCAD).
+ * Igual que TopoPuntos: el CSV con encabezados Punto,Norte,Este,Elevacion,Descripcion (TopoPuntos y Civil 3D lo
+ * leen); el DXF solo con la sección ENTITIES, puntos (POINT), números (TEXT) y el lindero (LWPOLYLINE cerrada),
+ * en metros y coordenadas reales. Las coordenadas van con 3 decimales (mm) y nunca en notación científica.
+ *
+ * Sin interfaz, sin internet.
+ */
+(function (raiz, fabrica) {
+  var utm = typeof module === 'object' && module.exports ? require('../cogo/utm.js') : raiz.COGO.utm;
+  var modulo = fabrica(utm);
+  if (typeof module === 'object' && module.exports) module.exports = modulo;
+  else { raiz.TTLIB = raiz.TTLIB || {}; raiz.TTLIB.exportar = modulo; }
+})(typeof self !== 'undefined' ? self : this, function (utm) {
+  'use strict';
+
+  function f3(v) { var t = v.toFixed(3); return t === '-0.000' ? '0.000' : t; }
+  function f9(v) { return v.toFixed(9); }
+  function csvCampo(s) { s = String(s == null ? '' : s); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; }
+  function xml(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[c]; }); }
+  function revisar(puntos) {
+    if (!puntos || !puntos.length) throw new Error('No hay puntos para exportar.');
+    puntos.forEach(function (p, i) { if (!Number.isFinite(p.e) || !Number.isFinite(p.n)) throw new Error('Al punto ' + (p.nombre || i + 1) + ' le faltan coordenadas.'); });
+  }
+
+  /** @param {{nombre?, e, n, z?, desc?}[]} puntos */
+  function csv(puntos) {
+    revisar(puntos);
+    var l = ['Punto,Norte,Este,Elevacion,Descripcion'];
+    puntos.forEach(function (p, i) {
+      l.push([csvCampo(p.nombre || i + 1), f3(p.n), f3(p.e), Number.isFinite(p.z) ? f3(p.z) : '', csvCampo(p.desc || '')].join(','));
+    });
+    return l.join('\r\n') + '\r\n';
+  }
+
+  /**
+   * @param {{nombre?, zona, hemisferio, poligono?: {e, n, nombre?}[], puntos?: {e, n, nombre?, desc?}[], descripcion?}} op
+   *   Las coordenadas UTM deben estar en un marco compatible con el GPS (KML es WGS84).
+   */
+  function kml(op) {
+    op = op || {};
+    if (!(op.zona >= 1 && op.zona <= 60) || (op.hemisferio !== 'N' && op.hemisferio !== 'S')) {
+      throw new Error('Para Google Earth hace falta la zona UTM con su hemisferio (por ejemplo 15N o 19S).');
+    }
+    var pol = op.poligono || [], pts = op.puntos || [];
+    revisar(pol.concat(pts));
+    function geo(p) { var g = utm.utmAGeograficas(p.e, p.n, op.zona, op.hemisferio); return f9(g.lon) + ',' + f9(g.lat); }
+    var partes = [];
+    if (pol.length >= 3) {
+      partes.push('    <Placemark><name>' + xml(op.nombre || 'Terreno') + '</name><styleUrl>#terreno</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>' +
+        pol.concat([pol[0]]).map(geo).join(' ') + '</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>');
+    } else if (pol.length === 2) {
+      partes.push('    <Placemark><name>' + xml(op.nombre || 'Línea') + '</name><styleUrl>#terreno</styleUrl><LineString><coordinates>' + pol.map(geo).join(' ') + '</coordinates></LineString></Placemark>');
+    }
+    pts.forEach(function (p, i) {
+      partes.push('    <Placemark><name>' + xml(p.nombre || i + 1) + '</name>' + (p.desc ? '<description>' + xml(p.desc) + '</description>' : '') +
+        '<styleUrl>#punto</styleUrl><Point><coordinates>' + geo(p) + '</coordinates></Point></Placemark>');
+    });
+    return '<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n  <Document>\n' +
+      '    <name>' + xml(op.nombre || 'Terreno') + '</name>\n' +
+      '    <description>' + xml((op.descripcion ? op.descripcion + ' · ' : '') + 'Exportado con TopoTerreno desde UTM zona ' + op.zona + op.hemisferio + '.') + '</description>\n' +
+      '    <Style id="terreno"><LineStyle><color>ff6b3d1a</color><width>2</width></LineStyle><PolyStyle><color>336b3d1a</color></PolyStyle></Style>\n' +
+      '    <Style id="punto"><IconStyle><scale>0.8</scale></IconStyle><LabelStyle><scale>0.8</scale></LabelStyle></Style>\n' +
+      partes.join('\n') + '\n  </Document>\n</kml>\n';
+  }
+
+  /** @param {{poligono?: {e, n}[], cerrado?: boolean, puntos?: {e, n, z?, nombre?}[], altoTexto?: number}} op */
+  function dxf(op) {
+    op = op || {};
+    var pol = op.poligono || [], pts = op.puntos || [];
+    revisar(pol.concat(pts));
+    var todos = pol.concat(pts), mine = Infinity, maxe = -Infinity, minn = Infinity, maxn = -Infinity;
+    todos.forEach(function (p) { mine = Math.min(mine, p.e); maxe = Math.max(maxe, p.e); minn = Math.min(minn, p.n); maxn = Math.max(maxn, p.n); });
+    var h = op.altoTexto || Math.max(0.1, Math.round(Math.max(maxe - mine, maxn - minn, 1) / 120 * 1000) / 1000);
+    var L = ['0', 'SECTION', '2', 'ENTITIES'];
+    function texto(capa, x, y, z, t) { L.push('0', 'TEXT', '8', capa, '10', f3(x), '20', f3(y), '30', f3(z), '40', f3(h), '1', String(t).replace(/[\r\n]/g, ' ')); }
+    if (pol.length >= 2) {
+      L.push('0', 'LWPOLYLINE', '8', 'LINDERO', '90', String(pol.length), '70', op.cerrado === false ? '0' : '1');
+      pol.forEach(function (q) { L.push('10', f3(q.e), '20', f3(q.n)); });
+    }
+    pts.forEach(function (p, i) {
+      var z = Number.isFinite(p.z) ? p.z : 0;
+      L.push('0', 'POINT', '8', 'PUNTOS', '10', f3(p.e), '20', f3(p.n), '30', f3(z));
+      texto('NUMEROS', p.e + h * 0.6, p.n + h * 0.6, z, p.nombre || i + 1);
+      if (p.desc) texto('DESCRIPCION', p.e + h * 0.6, p.n - h * 1.4, z, p.desc);
+    });
+    L.push('0', 'ENDSEC', '0', 'EOF');
+    return L.join('\r\n') + '\r\n';
+  }
+
+  return { csv: csv, kml: kml, dxf: dxf };
+});

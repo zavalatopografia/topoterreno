@@ -1,0 +1,17 @@
+{
+  "name": "TopoTerreno",
+  "short_name": "TopoTerreno",
+  "description": "Tu terreno en tu teléfono: el plano con sus mojoneras, medir, trazar y fotos con datos. Funciona sin internet.",
+  "lang": "es-MX",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F3EEE5",
+  "theme_color": "#F3EEE5",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

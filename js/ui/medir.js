@@ -1,0 +1,301 @@
+/*
+ * TopoTerreno · Medir
+ *  - Esquina por esquina: párate en cada esquina y toca "Tomar punto" (promedia unos segundos). Con 3 o más, "Unir
+ *    puntos" cierra la figura sin lados cruzados. Si con esos puntos no sale una figura, quedan las líneas abiertas
+ *    (punteadas) con sus distancias y el botón "Armar figura" para escoger el orden tocando los puntos.
+ *  - Caminando: la app guarda un punto cada pocos metros mientras rodeas el terreno.
+ *  - Con cinta: lados y diagonales desde el punto 1 (Herón, js/cogo/cinta.js).
+ * Con el GPS del teléfono todo es aproximado (3 a 5 m por esquina) y se dice cuánto puede variar la superficie.
+ * Con un receptor RTK (Pro) los mismos botones dan centímetros. Exportar CSV es gratis; KML y DXF son Pro.
+ */
+(function () {
+  'use strict';
+  var COGO = window.COGO, T = COGO.terreno;
+  var CLAVE = 'topoterreno-medir-actual', CLAVE_REG = 'topoterreno-mediciones';
+  var m = nueva('esquinas');
+  var caminar = null;
+
+  function nueva(tipo) {
+    return { tipo: tipo, puntos: [], zona: null, orden: null, cerrada: false, abierta: false, armando: null,
+      cinta: { n: 4, lados: [], diag: [], comp: '' }, marco: null };
+  }
+  function guardarActual() { TT.guardar(CLAVE, m); }
+
+  // ---------- croquis ----------
+  function pintar() {
+    var c = TT.croquis;
+    c.zona = m.tipo === 'cinta' ? null : m.zona;
+    c.sinYo = m.tipo === 'cinta';
+    c.capas.medicion = m.puntos.length ? { puntos: m.puntos, orden: m.orden, cerrada: m.cerrada, abierta: m.abierta } : null;
+    c.redibujar();
+  }
+
+  // ---------- hoja ----------
+  function pestanas() {
+    return '<div class="pestanas" role="tablist">' +
+      [['esquinas', 'Esquinas'], ['caminando', 'Caminando'], ['cinta', 'Con cinta']].map(function (p) {
+        return '<button role="tab" data-tipo="' + p[0] + '" aria-selected="' + (m.tipo === p[0]) + '">' + p[1] + '</button>';
+      }).join('') + '</div>';
+  }
+  function puntosEnOrden() { return (m.orden || m.puntos.map(function (_, i) { return i; })).map(function (i) { return m.puntos[i]; }); }
+  function libreta(abierta) {
+    var pts = puntosEnOrden(), n = pts.length, filas = [], lados = m.cerrada ? n : n - 1;
+    for (var i = 0; i < lados; i++) {
+      var a = pts[i], b = pts[(i + 1) % n];
+      filas.push('<li><span class="crece">' + TT.esc(a.nombre) + ' → ' + TT.esc(b.nombre) + '</span><span class="num">' + TT.metros(T.distancia(a, b)) + '</span></li>');
+    }
+    if (!filas.length) return '';
+    var lista = '<ul class="lista">' + filas.join('') + '</ul>';
+    return abierta ? lista : '<details class="lados"><summary>Lados (' + filas.length + ')</summary>' + lista + '</details>';
+  }
+  function sigmaMax() { return m.puntos.reduce(function (s, p) { return Math.max(s, p.sigma || 0); }, 0); }
+
+  function resultado() {
+    var pts = puntosEnOrden(), area = T.superficie(pts), per = T.perimetro(pts);
+    var esGps = m.tipo !== 'cinta', html = '<div class="resultado" translate="no">' + TT.htmlSuperficie(area, esGps && sigmaMax() > 0.1) +
+      '<small>Perímetro ' + TT.metros(per) + '</small></div>';
+    if (esGps) {
+      var s = sigmaMax(), ev = COGO.precision.evaluar(area, pts, s);
+      var conRtk = m.puntos.every(function (p) { return p.calidad === 'rtk-fijo'; });
+      html += '<p class="discreto" translate="no">Puede variar entre ' + TT.miles(ev.minimo, 1) + ' y ' + TT.miles(ev.maximo, 1) + ' m² ' +
+        (conRtk ? '(receptor RTK).' : '(GPS ±' + TT.num(s * 2.45, 0) + ' m por esquina).') + '</p>';
+      if (ev.nivel === 'chico') html += '<div class="aviso">El terreno es chico para el error del GPS del teléfono. Para medirlo mejor usa la cinta o un receptor RTK.</div>';
+    }
+    if (m.cintaComp) html += '<p class="discreto" translate="no">Comprobación ' + TT.esc(m.cintaComp.texto) + '</p>';
+    return html;
+  }
+
+  function render() {
+    var h = pestanas();
+    if (m.tipo === 'cinta') h += hojaCinta();
+    else {
+      var n = m.puntos.length;
+      if (m.armando) {
+        h += '<h2 style="margin-top:10px">Armar figura</h2><p class="sub">Toca los puntos en el orden en que van alrededor del terreno.</p>' +
+          '<p class="num" translate="no">' + (m.armando.length ? m.armando.map(function (i) { return m.puntos[i].nombre; }).join(' → ') : '—') + '</p>' +
+          '<div class="acciones"><button class="btn" id="m-cancelar">Cancelar</button></div>';
+      } else if (m.cerrada) {
+        h += '<h2 style="margin-top:10px">Superficie</h2>' + resultado() + libreta() +
+          '<div class="acciones"><button class="btn" id="m-exportar"><svg class="ico ch"><use href="#i-compartir"/></svg>Exportar</button>' +
+          '<button class="btn" id="m-guardar"><svg class="ico ch"><use href="#i-guardar"/></svg>Guardar</button>' +
+          '<button class="btn" id="m-nueva">Nueva</button></div>';
+      } else if (m.abierta) {
+        h += '<h2 style="margin-top:10px">' + n + ' puntos</h2><p class="sub">Distancias de uno a otro.</p>' + libreta(true) +
+          '<div class="acciones"><button class="btn" id="m-armar"><svg class="ico ch"><use href="#i-unir"/></svg>Armar figura</button>' +
+          '<button class="btn principal" id="m-seguir">Seguir midiendo</button></div>';
+      } else if (m.tipo === 'caminando') {
+        h += '<h2 style="margin-top:10px">' + (caminar ? 'Caminando… ' + n + ' puntos' : 'Rodea el terreno caminando') + '</h2>' +
+          '<p class="sub">' + (caminar ? 'Camina por el lindero. Al volver al inicio toca Terminar.' : 'Párate en una esquina, toca Empezar y camina por todo el lindero.') + '</p>' +
+          (n >= 3 ? '<p class="num" translate="no">≈ ' + TT.miles(T.superficie(m.puntos), 1) + ' m²</p>' : '') +
+          '<div class="acciones">' + (caminar ? '<button class="btn principal" id="m-terminar">Terminar</button>' :
+            (n ? '<button class="btn" id="m-borrar">Borrar</button>' : '') + '<button class="btn principal" id="m-empezar">Empezar</button>') + '</div>';
+      } else {
+        h += '<div class="fila" style="margin-top:10px;justify-content:space-between"><h2>' + (n ? n + (n === 1 ? ' punto' : ' puntos') : 'Medir esquina por esquina') + '</h2>' +
+          (n >= 3 ? '<span class="num" style="color:var(--res-strong);font-weight:600" translate="no">≈ ' + TT.miles(T.superficie(m.puntos), 1) + ' m²</span>' :
+            n === 2 ? '<span class="num" translate="no">' + TT.metros(T.distancia(m.puntos[0], m.puntos[1])) + '</span>' : '') + '</div>' +
+          '<p class="sub">' + (n ? 'Camina a la siguiente esquina y toca Tomar punto.' : 'Párate en la primera esquina y toca Tomar punto.') + '</p>' +
+          '<div class="acciones">' +
+          '<button class="btn" id="m-unir"' + (n < 2 ? ' hidden' : '') + '><svg class="ico ch"><use href="#i-unir"/></svg>Unir puntos</button>' +
+          '<button class="btn principal" id="m-tomar"><svg class="ico ch"><use href="#i-mas"/></svg><span>Tomar punto</span></button></div>' +
+          (n ? '<div class="fila" style="justify-content:space-between;margin-top:6px"><button class="btn chico" id="m-deshacer"><svg class="ico ch"><use href="#i-deshacer"/></svg>Quitar el último</button>' +
+            '<button class="btn chico" id="m-borrar">Empezar de nuevo</button></div>' : guardadas());
+      }
+    }
+    h += '<p class="nota">' + TT.esc(TT.AVISO_APROX) + '</p>';
+    var c = TT.hoja(h);
+    conectar(c);
+    pintar();
+  }
+
+  function guardadas() {
+    var r = TT.leer(CLAVE_REG, []);
+    return r.length ? '<div class="fila" style="margin-top:8px"><button class="btn chico" id="m-guardadas">Mediciones guardadas (' + r.length + ')</button></div>' : '';
+  }
+
+  function conectar(c) {
+    c.querySelectorAll('[data-tipo]').forEach(function (b) {
+      b.onclick = function () {
+        if (b.dataset.tipo === m.tipo) return;
+        if (m.puntos.length && !confirm('¿Dejar esta medición y empezar otra?')) return;
+        detenerCaminata(); m = nueva(b.dataset.tipo); guardarActual(); render(); TT.croquis.encuadrar();
+      };
+    });
+    function en(id, f) { var b = c.querySelector('#' + id); if (b) b.onclick = f; }
+    en('m-tomar', tomarPunto);
+    en('m-unir', unir);
+    en('m-deshacer', function () { m.puntos.pop(); guardarActual(); render(); });
+    en('m-borrar', function () { if (confirm('¿Borrar los puntos de esta medición?')) { m = nueva(m.tipo); guardarActual(); render(); } });
+    en('m-nueva', function () { m = nueva(m.tipo); guardarActual(); render(); });
+    en('m-seguir', function () { m.abierta = false; m.orden = null; guardarActual(); render(); });
+    en('m-armar', function () { m.armando = []; render(); });
+    en('m-cancelar', function () { m.armando = null; render(); });
+    en('m-exportar', exportar);
+    en('m-guardar', guardarRegistro);
+    en('m-guardadas', verGuardadas);
+    en('m-empezar', empezarCaminata);
+    en('m-terminar', terminarCaminata);
+    en('m-calcular', calcularCinta);
+    var nl = c.querySelector('#m-n');
+    if (nl) nl.onchange = function () { leerCinta(c); m.cinta.n = +nl.value; guardarActual(); render(); };
+  }
+
+  // ---------- esquina por esquina ----------
+  var tomando = false;
+  function tomarPunto() {
+    if (tomando) return;
+    var b = TT.$('#m-tomar span');
+    tomando = true;
+    if (b) b.textContent = 'Tomando…';
+    TT.pos.tomar({ alAvance: function (f) { if (b) b.textContent = 'Tomando… ' + Math.round(f * 100) + ' %'; } }).then(function (p) {
+      tomando = false;
+      agregar(p);
+    }, function (e) { tomando = false; if (b) b.textContent = 'Tomar punto'; TT.aviso(e.message, 5000); });
+  }
+  function agregar(p) {
+    var u = TT.pos.utm(p, m.zona && m.zona.zona, m.zona && m.zona.hemisferio);
+    if (!m.zona) m.zona = { zona: u.zona, hemisferio: u.hemisferio };
+    if (!m.marco) m.marco = TT.pos.fuente === 'rtk' && window.RTK && window.RTK.marco() ? window.RTK.marco() : 'WGS84';
+    m.puntos.push({ e: u.e, n: u.n, z: p.alt, lat: p.lat, lon: p.lon, sigma: p.sigma, calidad: p.calidad, nombre: String(m.puntos.length + 1), hora: Date.now() });
+    guardarActual(); render();
+    if (m.puntos.length <= 2) TT.croquis.encuadrar();
+  }
+  function unir() {
+    if (m.puntos.length < 3) { m.abierta = true; m.orden = null; m.cerrada = false; guardarActual(); render(); return; }
+    var orden = T.unirPuntos(m.puntos);
+    if (orden) { m.orden = orden; m.cerrada = true; m.abierta = false; }
+    else { m.orden = null; m.cerrada = false; m.abierta = true; }
+    guardarActual(); render(); TT.croquis.encuadrar(false);
+  }
+  function alTocar(p, toque) {
+    if (!m.armando || !toque || toque.capa !== 'medicion') return;
+    var i = toque.indice;
+    if (m.armando.length >= 3 && i === m.armando[0]) return terminarArmado();
+    if (m.armando.indexOf(i) >= 0) return;
+    m.armando.push(i);
+    TT.croquis.capas.medicion = { puntos: m.puntos, orden: m.armando.slice(), cerrada: false, abierta: false };
+    if (m.armando.length === m.puntos.length) return terminarArmado();
+    render();
+  }
+  function terminarArmado() {
+    var orden = m.armando; m.armando = null;
+    var pts = orden.map(function (i) { return m.puntos[i]; });
+    if (orden.length < 3 || T.superficie(pts) < 1e-6) { TT.aviso('Con esos puntos no sale una figura.'); render(); return; }
+    m.orden = orden; m.cerrada = true; m.abierta = false;
+    if (T.seCruza(pts)) TT.aviso('Ojo: en ese orden algunos lados se cruzan.', 5000);
+    guardarActual(); render();
+  }
+
+  // ---------- caminando ----------
+  function empezarCaminata() {
+    m.puntos = []; m.orden = null; m.cerrada = false; m.abierta = false;
+    caminar = function (ev) {
+      var p = ev.detail; if (!p) return;
+      var u = TT.pos.utm(p, m.zona && m.zona.zona, m.zona && m.zona.hemisferio);
+      var ult = m.puntos[m.puntos.length - 1];
+      var paso = p.precision < 0.5 ? 1 : 3;   // con RTK cada metro; con el teléfono cada 3 m
+      if (ult && T.distancia(ult, u) < paso) return;
+      agregar(p);
+    };
+    document.addEventListener('tt:posicion', caminar);
+    if (TT.pos.ultimo) caminar({ detail: TT.pos.ultimo });
+    render();
+  }
+  function detenerCaminata() { if (caminar) document.removeEventListener('tt:posicion', caminar); caminar = null; }
+  function terminarCaminata() {
+    detenerCaminata();
+    if (m.puntos.length >= 3 && T.formaFigura(m.puntos)) { m.orden = null; m.cerrada = true; }
+    else if (m.puntos.length) m.abierta = true;
+    guardarActual(); render(); TT.croquis.encuadrar(false);
+  }
+
+  // ---------- con cinta ----------
+  function nombreLado(i, n) { return (i + 1) + '–' + (i + 2 > n ? 1 : i + 2); }
+  function hojaCinta() {
+    var c = m.cinta, n = c.n, h = '';
+    h += '<p class="sub" style="margin-top:8px">Mide los lados y las diagonales que salen del punto 1 (deben ir por dentro del terreno). En metros.</p>' +
+      '<label class="campo">¿Cuántos lados tiene?<select id="m-n">' + [3, 4, 5, 6, 7, 8].map(function (k) { return '<option' + (k === n ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></label>' +
+      '<div class="rejilla">';
+    for (var i = 0; i < n; i++) h += '<label class="campo">Lado ' + nombreLado(i, n) + '<input inputmode="decimal" data-lado="' + i + '" value="' + TT.esc(c.lados[i] == null ? '' : c.lados[i]) + '"></label>';
+    for (var k = 0; k < n - 3; k++) h += '<label class="campo">Diagonal 1–' + (k + 3) + '<input inputmode="decimal" data-diag="' + k + '" value="' + TT.esc(c.diag[k] == null ? '' : c.diag[k]) + '"></label>';
+    if (n >= 4) h += '<label class="campo">Comprobación 2–4 (opcional)<input inputmode="decimal" id="m-comp" value="' + TT.esc(c.comp || '') + '"></label>';
+    h += '</div><div class="acciones"><button class="btn principal" id="m-calcular">Calcular</button></div>';
+    if (m.cerrada) h += resultado() + '<div class="acciones"><button class="btn" id="m-exportar"><svg class="ico ch"><use href="#i-compartir"/></svg>Exportar</button><button class="btn" id="m-guardar">Guardar</button></div>';
+    return h;
+  }
+  function numero(v) { var x = parseFloat(String(v).replace(',', '.')); return Number.isFinite(x) ? x : NaN; }
+  function leerCinta(c) {
+    c.querySelectorAll('[data-lado]').forEach(function (el) { m.cinta.lados[+el.dataset.lado] = el.value; });
+    c.querySelectorAll('[data-diag]').forEach(function (el) { m.cinta.diag[+el.dataset.diag] = el.value; });
+    var comp = c.querySelector('#m-comp'); m.cinta.comp = comp ? comp.value : '';
+  }
+  function calcularCinta() {
+    var c = TT.$('#hoja-contenido'); leerCinta(c);
+    var n = m.cinta.n;
+    try {
+      var lados = m.cinta.lados.slice(0, n).map(numero), diag = m.cinta.diag.slice(0, n - 3).map(numero);
+      var r = COGO.cinta.figura(lados, diag);
+      m.puntos = r.puntos.map(function (p, i) { return { e: p.e, n: p.n, nombre: String(i + 1) }; });
+      m.orden = null; m.cerrada = true; m.abierta = false; m.cintaComp = null;
+      var comp = numero(m.cinta.comp);
+      if (n >= 4 && Number.isFinite(comp)) {
+        var k = COGO.cinta.comprobar(r.puntos, 1, 3, comp);
+        m.cintaComp = { texto: '2–4: en el croquis mide ' + TT.metros(k.calculada) + ', medida ' + TT.metros(k.medida) + ' (diferencia ' + TT.num(k.diferencia * 100, 1) + ' cm).' };
+      }
+      guardarActual(); render(); TT.croquis.encuadrar(false);
+    } catch (e) { TT.aviso(e.message, 6000); }
+  }
+
+  // ---------- exportar y guardar ----------
+  function nombres() { return m.puntos.map(function (p) { return { e: p.e, n: p.n, z: p.z, nombre: p.nombre }; }); }
+  function exportar() {
+    var georef = m.tipo !== 'cinta' && m.zona;
+    var c = TT.ventana(TT.cabecera('Exportar') +
+      '<div class="menu-lista">' +
+      '<button data-x="csv"><svg class="ico"><use href="#i-archivo"/></svg><span><b>CSV</b><br><small class="discreto">Puntos para Excel, TopoPuntos o Civil 3D</small></span></button>' +
+      (georef ? '<button data-x="kml"><svg class="ico"><use href="#i-pin"/></svg><span><b>KML' + Pro.etiqueta() + '</b><br><small class="discreto">Para ver el terreno en Google Earth</small></span></button>' : '') +
+      '<button data-x="dxf"><svg class="ico"><use href="#i-regla"/></svg><span><b>DXF' + Pro.etiqueta() + '</b><br><small class="discreto">Para AutoCAD y Civil 3D' + (georef ? ' (UTM zona ' + m.zona.zona + m.zona.hemisferio + ')' : ' (coordenadas del croquis)') + '</small></span></button>' +
+      '</div>');
+    c.querySelectorAll('[data-x]').forEach(function (b) {
+      b.onclick = function () {
+        var x = b.dataset.x, pol = puntosEnOrden().map(function (p) { return { e: p.e, n: p.n }; });
+        try {
+          if (x === 'csv') TT.compartirArchivo(TT.nombreArchivo('medicion', 'csv'), TTLIB.exportar.csv(nombres()), 'text/csv');
+          if (x === 'kml') { if (!Pro.pedir('Exportar a KML')) return; TT.compartirArchivo(TT.nombreArchivo('medicion', 'kml'), TTLIB.exportar.kml({ nombre: 'Medición', zona: m.zona.zona, hemisferio: m.zona.hemisferio, poligono: pol, puntos: nombres() }), 'application/vnd.google-earth.kml+xml'); }
+          if (x === 'dxf') { if (!Pro.pedir('Exportar a DXF')) return; TT.compartirArchivo(TT.nombreArchivo('medicion', 'dxf'), TTLIB.exportar.dxf({ poligono: pol, puntos: nombres(), cerrado: m.cerrada }), 'application/dxf'); }
+          TT.cerrarVentana();
+        } catch (e) { TT.aviso(e.message, 6000); }
+      };
+    });
+  }
+  function guardarRegistro() {
+    var pts = puntosEnOrden();
+    var r = TT.leer(CLAVE_REG, []);
+    r.unshift({ id: Date.now(), fecha: Date.now(), tipo: m.tipo, medicion: m, superficie: T.superficie(pts), perimetro: T.perimetro(pts) });
+    if (TT.guardar(CLAVE_REG, r.slice(0, 200))) TT.aviso('Medición guardada.');
+  }
+  function verGuardadas() {
+    var r = TT.leer(CLAVE_REG, []);
+    var c = TT.ventana(TT.cabecera('Mediciones guardadas') + '<ul class="lista">' + r.map(function (x, i) {
+      return '<li><span class="crece"><b class="num" translate="no">' + TT.miles(x.superficie, 1) + ' m²</b><br><small>' + TT.fechaHora(x.fecha) + ' · ' +
+        ({ esquinas: 'esquina por esquina', caminando: 'caminando', cinta: 'con cinta' }[x.tipo] || '') + '</small></span>' +
+        '<button class="btn chico" data-abrir="' + i + '">Abrir</button><button class="btn chico" data-quitar="' + i + '" aria-label="Borrar">✕</button></li>';
+    }).join('') + '</ul>');
+    c.querySelectorAll('[data-abrir]').forEach(function (b) { b.onclick = function () { m = r[+b.dataset.abrir].medicion; guardarActual(); TT.cerrarVentana(); render(); TT.croquis.encuadrar(false); }; });
+    c.querySelectorAll('[data-quitar]').forEach(function (b) { b.onclick = function () { if (!confirm('¿Borrar esta medición?')) return; r.splice(+b.dataset.quitar, 1); TT.guardar(CLAVE_REG, r); TT.cerrarVentana(); render(); }; });
+  }
+
+  document.addEventListener('tt:ajustes', function () { if (TT.modoActual === 'medir') render(); });
+
+  TT.modo('medir', {
+    titulo: 'Medir',
+    entrar: function () {
+      var g = TT.leer(CLAVE, null);
+      if (g && g.tipo) m = g;
+      TT.croquis.reiniciar();
+      TT.croquis.alTocar = alTocar;
+      render();
+      TT.croquis.encuadrar();
+    },
+    salir: function () { detenerCaminata(); TT.croquis.alTocar = null; TT.croquis.sinYo = false; TT.croquis.capas.medicion = null; }
+  });
+})();

@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>TopoTerreno</title>
+<meta name="description" content="Tu terreno en tu teléfono: abre el plano con su QR, encuentra las mojoneras, mide, traza y toma fotos con datos. Funciona sin internet.">
+<meta name="theme-color" content="#F3EEE5">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<style>
+/* Tipos de letra incluidos (fonts/, licencia SIL OFL 1.1): no dependen de internet */
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:600;font-display:swap;src:url(fonts/barlow-condensed-600.woff2) format("woff2")}
+@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:700;font-display:swap;src:url(fonts/barlow-condensed-700.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:100 700;font-stretch:100%;font-display:swap;src:url(fonts/ibm-plex-sans-variable.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:400;font-display:swap;src:url(fonts/ibm-plex-mono-400.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:500;font-display:swap;src:url(fonts/ibm-plex-mono-500.woff2) format("woff2")}
+/* Colores de la familia Topo: base crema cálida, las cosas en azul marino, el naranja solo al tocar o seleccionar.
+   Resultados en azul tenue (--res-*), rojo = errores. Sin franjas ni bordes gruesos: todo discreto. */
+:root{
+  --bg:#F3EEE5; --surface:#FBF8F3; --sunk:#F2ECE2; --ink:#1F242B; --muted:#6A6357; --line:#E2D9CB;
+  --accent:#1A3D6B; --accent-ink:#FFFFFF; --accent-soft:#E4EAF2; --accent-text:#1A3D6B; --danger:#B8243A;
+  --hot:#C24E0C; --hot-soft:#FAE6D5;
+  --res:#1A3D6B; --res-soft:#EAEFF5; --res-strong:#0E2747; --res-line:#C9D5E4;
+  --sombra:0 1px 2px rgba(74,56,30,.05),0 6px 18px -8px rgba(74,56,30,.12);
+  --sombra-alta:0 2px 6px rgba(40,30,15,.08),0 24px 60px -12px rgba(40,30,15,.35);
+  --velo:rgba(52,42,28,.26);
+  --display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.45;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+h1,h2,h3{margin:0;font-weight:600}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.pantalla{min-height:100%;padding:calc(18px + env(safe-area-inset-top,0px)) 16px calc(24px + env(safe-area-inset-bottom,0px))}
+.angosta{max-width:560px;margin:0 auto}
+
+/* Botones */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 16px;border-radius:12px;
+  border:1px solid var(--res-line);background:var(--surface);color:var(--accent-text);font-weight:500;text-decoration:none}
+.btn.principal{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn:hover,.btn:focus-visible{border-color:var(--hot)}
+.btn:active{background:var(--hot-soft)}
+.btn.principal:active{background:var(--hot);border-color:var(--hot)}
+.btn.chico{min-height:36px;padding:6px 12px;font-size:14px;border-radius:10px}
+.btn.ancho{width:100%}
+.lista.fotos li{cursor:pointer}
+.lista.fotos img{width:64px;height:48px;object-fit:cover;border-radius:8px;flex:none;background:var(--sunk)}
+.foto-previa{display:block;width:100%;max-height:48vh;object-fit:contain;border-radius:10px;background:var(--sunk)}
+.sello{margin-top:8px;padding:8px 10px;border-radius:10px;background:var(--res-soft);color:var(--res-strong);font-size:13px;line-height:1.45}
+.pro{font-size:11px;letter-spacing:.04em;border:1px solid currentColor;border-radius:6px;padding:0 5px;opacity:.8}
+.ico{width:22px;height:22px;flex:0 0 auto;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ico.ch{width:18px;height:18px}
+.fila{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.fila>.crece{flex:1 1 auto}
+
+/* Inicio */
+.titulo-app{font-family:var(--display);font-weight:700;font-size:2.1rem;line-height:1;letter-spacing:.01em}
+.inicio-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:18px}
+.inicio-cab p{margin:4px 0 0;color:var(--muted)}
+.icono-btn{width:44px;height:44px;border-radius:12px;border:1px solid transparent;background:transparent;color:var(--muted);display:inline-flex;align-items:center;justify-content:center}
+.icono-btn:hover,.icono-btn:focus-visible{border-color:var(--hot)}
+.icono-btn:active{background:var(--hot-soft)}
+.opciones{display:flex;flex-direction:column;gap:10px}
+.opcion{display:flex;gap:14px;align-items:center;width:100%;text-align:left;padding:16px;border-radius:16px;border:1px solid var(--line);
+  background:var(--surface);box-shadow:var(--sombra);color:var(--ink)}
+.opcion .ico{width:28px;height:28px;color:var(--accent)}
+.opcion b{display:block;font-size:17px;font-weight:600}
+.opcion small{display:block;color:var(--muted);font-size:14px}
+.opcion:hover,.opcion:focus-visible{border-color:var(--hot)}
+.opcion:active{background:var(--hot-soft)}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:rgba(251,248,243,.96);
+  font-size:13px;color:var(--ink);box-shadow:var(--sombra)}
+.chip.azul{color:var(--accent-text)}
+button.chip:hover{border-color:var(--hot)}
+.estado-gps{margin-top:22px;text-align:center}
+.reciente{margin-top:18px}
+.reciente h3{font-size:14px;color:var(--muted);font-weight:500;margin:0 0 8px}
+
+/* Pantalla del mapa: croquis a pantalla completa con una hoja abajo (como Google Maps) */
+#p-mapa{position:fixed;inset:0;padding:0;overflow:hidden;background:var(--surface)}
+#croquis{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.mapa-arriba{position:absolute;left:0;right:0;top:0;padding:calc(10px + env(safe-area-inset-top,0px)) 10px 0;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+.mapa-arriba>*{pointer-events:auto}
+.mapa-arriba .grupo{display:flex;gap:6px}
+.mapa-lado{position:absolute;right:10px;display:flex;flex-direction:column;gap:8px}
+.redondo{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:rgba(251,248,243,.96);color:var(--ink);box-shadow:var(--sombra);
+  display:inline-flex;align-items:center;justify-content:center}
+.redondo:hover{border-color:var(--hot)}
+.redondo:active{background:var(--hot-soft)}
+.hoja{position:absolute;left:0;right:0;bottom:0;max-height:56%;overflow:auto;background:var(--surface);border-top:1px solid var(--line);
+  border-radius:18px 18px 0 0;box-shadow:0 -8px 24px -12px rgba(40,30,15,.25);padding:8px 16px calc(14px + env(safe-area-inset-bottom,0px))}
+.hoja .asa{width:36px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 10px}
+.hoja h2{font-size:19px}
+.hoja details.lados{margin-top:8px}
+.hoja details.lados summary{cursor:pointer;color:var(--accent-text);font-weight:600;padding:6px 0}
+.hoja .sub{color:var(--muted);font-size:14px;margin:2px 0 0}
+.hoja .acciones{display:flex;gap:8px;margin-top:12px}
+.hoja .acciones .btn{flex:1}
+.hoja .acciones .btn.principal{flex:2}
+.nota{font-size:12px;color:var(--muted);text-align:center;margin:8px 0 0}
+.nota a{color:var(--accent-text)}
+.resultado{margin-top:10px;padding:10px 12px;border-radius:12px;background:var(--res-soft);border:1px solid var(--res-line);color:var(--res-strong);
+  display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline}
+.resultado b{font-size:18px;font-weight:600}
+.resultado small{color:var(--res);font-size:13px}
+.aviso{margin-top:10px;padding:8px 12px;border-radius:12px;background:var(--sunk);border:1px solid var(--line);font-size:14px;color:var(--ink)}
+.aviso.error{color:var(--danger);border-color:rgba(184,36,58,.3)}
+.objetivo{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:10px 12px;border-radius:12px;
+  background:var(--res-soft);border:1px solid var(--res-line);color:var(--res-strong);width:100%;text-align:left}
+.objetivo .flecha{width:40px;height:40px;flex:0 0 auto;transition:transform .2s}
+.lista{list-style:none;margin:10px 0 0;padding:0;border-top:1px solid var(--line)}
+.lista li{display:flex;align-items:center;gap:10px;padding:9px 2px;border-bottom:1px solid var(--line)}
+.lista li .crece{flex:1 1 auto;min-width:0}
+.lista li small{color:var(--muted)}
+.lista li.sel{background:var(--hot-soft)}
+.pestanas{display:flex;gap:6px;margin:10px 0 0;background:var(--sunk);border-radius:12px;padding:4px}
+.pestanas button{flex:1;border:0;background:transparent;border-radius:9px;padding:8px 4px;font-size:14px;color:var(--muted)}
+.pestanas button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:var(--sombra)}
+
+/* Formularios */
+label.campo{display:block;margin-top:10px;font-size:14px;color:var(--muted)}
+label.campo input,label.campo select,label.campo textarea{display:block;width:100%;margin-top:4px;min-height:44px;padding:8px 12px;border-radius:10px;
+  border:1px solid var(--line);background:#fff;color:var(--ink);font-size:16px}
+label.campo textarea{min-height:70px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent-soft);border-color:var(--accent)}
+.rejilla{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:0 10px}
+
+/* Ventanas (sheet en el teléfono) */
+dialog{border:0;padding:0;background:transparent;max-width:none;max-height:none;width:100%;height:100%;margin:0}
+dialog::backdrop{background:var(--velo);backdrop-filter:blur(6px)}
+dialog .caja{position:absolute;left:0;right:0;bottom:0;max-height:92%;overflow:auto;background:var(--surface);border-radius:18px 18px 0 0;
+  padding:16px 16px calc(18px + env(safe-area-inset-bottom,0px));box-shadow:var(--sombra-alta)}
+@media (min-width:640px){dialog .caja{left:50%;right:auto;bottom:auto;top:50%;transform:translate(-50%,-50%);width:min(520px,94vw);border-radius:18px}}
+dialog .caja-cab{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+dialog h2{font-size:20px}
+.menu-lista{display:flex;flex-direction:column;margin-top:6px}
+.menu-lista button{display:flex;gap:12px;align-items:center;text-align:left;padding:13px 4px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink)}
+.menu-lista button .ico{color:var(--accent)}
+.menu-lista button:hover{color:var(--ink);background:var(--hot-soft)}
+.discreto{font-size:13px;color:var(--muted)}
+.triangulo{color:var(--hot);font-size:11px}
+
+/* Mi terreno: dentro / fuera, flecha grande hacia la mojonera */
+.estado{display:flex;gap:12px;align-items:center;margin-top:10px}
+.estado .marca{width:40px;height:40px;border-radius:50%;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;
+  background:var(--res-soft);color:var(--res-strong);border:1px solid var(--res-line)}
+.estado .marca.fuera{background:var(--sunk);color:var(--muted);border-color:var(--line)}
+.estado b{display:block;font-size:18px}
+.estado small{color:var(--muted);font-size:14px}
+.guia{display:flex;gap:16px;align-items:center;margin-top:8px}
+.guia svg.flecha-grande{width:96px;height:96px;flex:0 0 auto;transition:transform .25s ease-out}
+.guia .dist{font-family:var(--mono);font-size:34px;font-weight:500;line-height:1.1;color:var(--res-strong)}
+.guia .hacia{font-size:16px;color:var(--ink)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.chips button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:7px 12px;font-size:14px;color:var(--ink)}
+.chips button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.chips button:hover{border-color:var(--hot)}
+.qr-caja{background:#fff;border-radius:12px;padding:10px;margin:10px auto 0;max-width:300px;border:1px solid var(--line)}
+.qr-caja svg{display:block;width:100%;height:auto}
+
+/* Escáner de QR (cámara a pantalla completa) */
+.escaner{position:fixed;inset:0;z-index:60;background:#000;color:#fff;display:flex;flex-direction:column}
+.escaner video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.escaner .marco-qr{position:absolute;left:50%;top:45%;width:min(70vw,320px);aspect-ratio:1;transform:translate(-50%,-50%);border-radius:18px;
+  box-shadow:0 0 0 100vmax rgba(0,0,0,.45);border:2px solid rgba(255,255,255,.85)}
+.escaner .arriba,.escaner .abajo{position:relative;z-index:1;padding:calc(14px + env(safe-area-inset-top,0px)) 16px 14px;display:flex;justify-content:space-between;align-items:center;gap:10px}
+.escaner .abajo{margin-top:auto;flex-direction:column;padding-bottom:calc(22px + env(safe-area-inset-bottom,0px));text-align:center}
+.escaner .redondo{background:rgba(0,0,0,.4);color:#fff;border-color:rgba(255,255,255,.4)}
+.escaner .btn{background:rgba(0,0,0,.4);color:#fff;border-color:rgba(255,255,255,.5)}
+
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);
+  padding:10px 16px;border-radius:12px;font-size:14px;max-width:calc(100% - 32px);z-index:50;box-shadow:var(--sombra-alta)}
+
+/* Panel del GPS simulado (solo en modo de prueba, en la PC) */
+.prueba{position:fixed;left:10px;top:64px;z-index:40;background:var(--surface);border:1px dashed var(--muted);border-radius:12px;padding:6px;
+  font-size:12px;color:var(--muted);display:grid;grid-template-columns:repeat(3,34px);gap:4px;align-items:center;justify-items:center;opacity:.95}
+.prueba button{width:34px;height:30px;border-radius:8px;border:1px solid var(--line);background:#fff;padding:0}
+.prueba .t{grid-column:1/-1;text-align:center}
+.prueba .t:first-child{cursor:pointer;font-weight:600}
+.prueba.cerrado>*:not(:first-child){display:none}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+    <symbol id="i-regla" viewBox="0 0 24 24"><path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/></symbol>
+    <symbol id="i-trazo" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="1" stroke-dasharray="3 2.5"/><circle cx="4" cy="6" r="1.6"/><circle cx="20" cy="18" r="1.6"/></symbol>
+    <symbol id="i-camara" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-atras" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-centrar" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></symbol>
+    <symbol id="i-encuadrar" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+    <symbol id="i-luna" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+    <symbol id="i-sat" viewBox="0 0 24 24"><path d="M5 19a7 7 0 0 1 0-10M9 15a2.5 2.5 0 0 1 0-3.5"/><path d="m13 11 6-6M15 5l4 4"/></symbol>
+    <symbol id="i-qr" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6"/><rect x="14" y="4" width="6" height="6"/><rect x="4" y="14" width="6" height="6"/><path d="M14 14h2v2h-2zM18 14h2M14 18h2v2M18 18h2v2"/></symbol>
+    <symbol id="i-archivo" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></symbol>
+    <symbol id="i-flecha" viewBox="0 0 40 40"><circle cx="20" cy="20" r="18" fill="#EAEFF5" stroke="#C9D5E4"/><path d="M20 7l8 20-8-5-8 5z" fill="#C24E0C" stroke="none"/></symbol>
+    <symbol id="i-mas" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-unir" viewBox="0 0 24 24"><path d="M5 18 9 6l10 4-4 9z"/><circle cx="5" cy="18" r="1.5"/><circle cx="9" cy="6" r="1.5"/><circle cx="19" cy="10" r="1.5"/><circle cx="15" cy="19" r="1.5"/></symbol>
+    <symbol id="i-compartir" viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6"/></symbol>
+    <symbol id="i-guardar" viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/></symbol>
+    <symbol id="i-deshacer" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></symbol>
+  </defs>
+</svg>
+
+<!-- Inicio: botones grandes que se entienden solos -->
+<main id="p-inicio" class="pantalla">
+  <div class="angosta">
+    <div class="inicio-cab">
+      <div><h1 class="titulo-app">TopoTerreno</h1><p>¿Qué quieres hacer?</p></div>
+      <button class="icono-btn" id="abrir-menu" aria-label="Menú"><svg class="ico"><use href="#i-menu"/></svg></button>
+    </div>
+    <div class="opciones">
+      <button class="opcion" data-ir="terreno"><svg class="ico"><use href="#i-pin"/></svg><span><b>Ver mi terreno</b><small>Con el QR de tu plano o un archivo</small></span></button>
+      <button class="opcion" data-ir="medir"><svg class="ico"><use href="#i-regla"/></svg><span><b>Medir</b><small>Esquina por esquina, caminando o con cinta</small></span></button>
+      <button class="opcion" data-ir="trazar"><svg class="ico"><use href="#i-trazo"/></svg><span><b>Trazar</b><small>Te llevo a cada esquina para clavar la estaca</small></span></button>
+      <button class="opcion" data-ir="fotos"><svg class="ico"><use href="#i-camara"/></svg><span><b>Fotos con datos</b><small>Con fecha, lugar y nota</small></span></button>
+    </div>
+    <div class="reciente" id="reciente" hidden></div>
+    <div class="estado-gps"><button class="chip azul" id="chip-gps" translate="no"><svg class="ico ch"><use href="#i-sat"/></svg><span>GPS del teléfono</span></button></div>
+  </div>
+</main>
+
+<!-- Croquis a pantalla completa (Mi terreno, Medir y Trazar) -->
+<section id="p-mapa" hidden>
+  <canvas id="croquis"></canvas>
+  <div class="mapa-arriba">
+    <button class="chip" id="mapa-atras"><svg class="ico ch"><use href="#i-atras"/></svg><span id="mapa-titulo">Atrás</span></button>
+    <div class="grupo">
+      <button class="chip azul" id="mapa-gps" translate="no"><span>±4 m</span></button>
+      <button class="redondo" id="mapa-fondo" aria-label="Fondo claro u oscuro"><svg class="ico ch"><use href="#i-luna"/></svg></button>
+    </div>
+  </div>
+  <div class="mapa-lado" id="mapa-lado">
+    <button class="redondo" id="mapa-yo" aria-label="Ir a mi posición"><svg class="ico ch"><use href="#i-centrar"/></svg></button>
+    <button class="redondo" id="mapa-todo" aria-label="Ver todo"><svg class="ico ch"><use href="#i-encuadrar"/></svg></button>
+  </div>
+  <div class="hoja" id="hoja"><div class="asa"></div><div id="hoja-contenido"></div></div>
+</section>
+
+<!-- Fotos con datos -->
+<main id="p-fotos" class="pantalla" hidden>
+  <div class="angosta" id="fotos-contenido"></div>
+</main>
+
+<dialog id="menu">
+  <div class="caja">
+    <div class="caja-cab"><h2>Menú</h2><button class="icono-btn" data-cerrar aria-label="Cerrar"><svg class="ico"><use href="#i-x"/></svg></button></div>
+    <div class="menu-lista">
+      <button data-menu="posicion"><svg class="ico"><use href="#i-sat"/></svg>Posición: GPS del teléfono o receptor RTK</button>
+      <button data-menu="ajustes"><svg class="ico"><use href="#i-regla"/></svg>Unidades y ajustes</button>
+      <button data-menu="pro"><svg class="ico"><use href="#i-guardar"/></svg>TopoTerreno Pro</button>
+      <button data-menu="novedades"><svg class="ico"><use href="#i-archivo"/></svg>Novedades</button>
+      <button data-menu="acerca"><svg class="ico"><use href="#i-pin"/></svg>Acerca de</button>
+    </div>
+  </div>
+</dialog>
+<dialog id="ventana"><div class="caja" id="ventana-caja"></div></dialog>
+<input type="file" id="abrir-archivo" accept=".kml,.csv,.txt,.xml,.landxml,.dxf,.json" hidden>
+
+<script src="js/cogo/angulos.js"></script>
+<script src="js/cogo/utm.js"></script>
+<script src="js/cogo/rumbo-azimut.js"></script>
+<script src="js/cogo/nmea.js"></script>
+<script src="js/cogo/terreno.js"></script>
+<script src="js/cogo/cinta.js"></script>
+<script src="js/cogo/unidades.js"></script>
+<script src="js/cogo/precision.js"></script>
+<script src="js/cogo/marcos.js"></script>
+<script src="js/cogo/brujula.js"></script>
+<script src="js/cogo/ajuste.js"></script>
+<script src="js/cogo/trazar.js"></script>
+<script src="js/datos/zonas-utm.js"></script>
+<script src="js/datos/novedades.js"></script>
+<script src="js/lib/exportar.js"></script>
+<script src="js/lib/qr.js"></script>
+<script src="js/lib/formato-tt.js"></script>
+<script src="js/lib/ntrip.js"></script>
+<script src="js/lib/pdf.js"></script>
+<script src="js/lib/reporte-fotos.js"></script>
+<script src="js/lectores/dxf.js"></script>
+<script src="js/lectores/terreno.js"></script>
+<script src="js/ui/app.js"></script>
+<script src="js/ui/pro.js"></script>
+<script src="js/ui/internet.js"></script>
+<script src="js/ui/posicion.js"></script>
+<script src="js/ui/croquis.js"></script>
+<script src="js/ui/escaner.js"></script>
+<script src="js/ui/terreno.js"></script>
+<script src="js/ui/medir.js"></script>
+<script src="js/ui/trazar.js"></script>
+<script src="js/ui/fotos.js"></script>
+<script src="js/ui/rtk.js"></script>
+<script src="js/ui/inicio.js"></script>
+</body>
+</html>

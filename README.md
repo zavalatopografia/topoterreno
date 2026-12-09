@@ -1,0 +1,21 @@
+# TopoTerreno
+
+Tu terreno en tu teléfono: abre el plano que te entregó tu topógrafo con su QR, encuentra las mojoneras, mide, traza y toma fotos con datos. Funciona sin internet; tu ubicación y tus terrenos se quedan en tu teléfono.
+
+**Abrir la app:** https://zavalatopografia.github.io/topoterreno/
+
+Las medidas son aproximadas: no es un plano oficial. Para un plano legal, contrata a un topógrafo.
+
+## Novedades
+
+### 1.0.0 (2026-12-09)
+
+- Primera versión de TopoTerreno.
+- Mi terreno: se abre el plano con su QR o un archivo (KML, CSV, LandXML, DXF) y dice si estás dentro, a cuántos metros está el lindero y hacia dónde queda cada mojonera.
+- Medir: esquina por esquina con el GPS, caminando o con cinta (lados y diagonales). Superficie en m², ha y tu unidad local.
+- Trazar: rectángulos y líneas; la flecha lleva a cada esquina para clavar la estaca.
+- Fotos con datos: fecha, coordenada, dirección y nota en cada foto, y reporte en PDF.
+- Receptor RTK (Pro): puntos con precisión de centímetros y "Estoy aquí" para comprobar el plano en una mojonera.
+
+---
+Hecha por Zavala Topografía · https://zavalatopografia.com.mx
