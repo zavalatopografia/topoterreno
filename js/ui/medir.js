@@ -12,7 +12,7 @@
  * Para afinar el GPS del teléfono (js/cogo/gps.js), todo dentro de la misma opción:
  *  - antes de medir espera a que el GPS se estabilice (~1 min, como los equipos);
  *  - cada punto se promedia sin saltos y pesado por su precisión (TT.pos.tomar);
- *  - "Cerrar en la esquina 1": al terminar se mide otra vez la esquina 1 y lo que el GPS se movió mientras medías se
+ *  - "Terminar en la esquina 1": al terminar se mide otra vez la esquina 1 y lo que el GPS se movió mientras medías se
  *    reparte según la hora de cada esquina; Caminando hace lo mismo si terminas en el inicio;
  *  - "Dar otra vuelta": se mide cada esquina otra vez (con su cierre), se promedian y se dice cuánto difieren.
  * Con un receptor RTK (Pro) los mismos botones dan centímetros. Exportar CSV es gratis; KML y DXF son Pro.
@@ -78,6 +78,31 @@
   }
   function sigmaMax() { return m.puntos.reduce(function (s, p) { return Math.max(s, p.sigma || 0); }, 0); }
 
+  /**
+   * Qué quiere decir el resultado, en palabras: cuánto se movió el GPS mientras medías (cierre) y si las dos vueltas
+   * coinciden. Cortes: hasta 2 m bien, hasta 5 m regular, más de 5 m mejor repetir (a afinar con mediciones de campo).
+   */
+  var BIEN_M = 2, REGULAR_M = 5;
+  function veredicto() {
+    var html = '', inicio = m.tipo === 'caminando' ? 'en el punto de inicio' : 'en la esquina 1';
+    if (m.cierre) {
+      var d = m.cierre.distancia, mov = TT.metros(d), min = TT.num(Math.max(1, m.cierre.minutos), 0) + ' min';
+      html += d <= BIEN_M ? '<p class="discreto" translate="no">✓ Salió bien: el GPS solo se movió ' + mov + ' mientras medías (' + min + '). Ya está corregido.</p>' :
+        d <= REGULAR_M ? '<p class="discreto" translate="no">Salió regular: el GPS se movió ' + mov + ' mientras medías (' + min + '). Ya está corregido' +
+          (m.tipo === 'esquinas' && !m.vueltas ? '; si quieres más precisión, da otra vuelta.' : '.') + '</p>' :
+        '<div class="aviso" translate="no">Mejor repítelo: el GPS se movió ' + mov + ' mientras medías. Se corrigió, pero con tanto movimiento puede quedar mal.</div>';
+    } else if (m.puntos.length && m.puntos.every(function (p) { return p.calidad === 'telefono'; })) {
+      html += '<p class="discreto">No se revisó si el GPS se movió. Para saberlo, la próxima vez termina ' + inicio + '.</p>';
+    }
+    if (m.vueltas) {
+      var v = m.vueltas, x = TT.metros(v.maxima), esq = TT.esc(v.peor);
+      html += v.maxima <= BIEN_M ? '<p class="discreto" translate="no">✓ Las dos vueltas coinciden (la esquina que más difiere, ' + x + '). Se usó el promedio.</p>' :
+        v.maxima <= REGULAR_M ? '<p class="discreto" translate="no">Las dos vueltas coinciden más o menos: la esquina ' + esq + ' difiere ' + x + '. Se usó el promedio.</p>' :
+        '<div class="aviso" translate="no">La esquina ' + esq + ' no coincide entre las dos vueltas (' + x + '): ahí falló el GPS. Se usó el promedio, pero esa esquina puede estar movida.</div>';
+    }
+    return html;
+  }
+
   function resultado() {
     var pts = puntosEnOrden(), area = T.superficie(pts), per = T.perimetro(pts);
     var esGps = m.tipo !== 'cinta', html = '<div class="resultado" translate="no">' + TT.htmlSuperficie(area, esGps && sigmaMax() > 0.1) +
@@ -89,12 +114,7 @@
         (conRtk ? '(receptor RTK).' : '(GPS ±' + TT.num(s * 2.45, 0) + ' m por esquina).') + '</p>';
       if (ev.nivel === 'chico') html += '<div class="aviso">El terreno es chico para el error del GPS del teléfono. Para medirlo mejor usa la cinta o un receptor RTK.</div>';
     }
-    if (m.cierre) html += '<p class="discreto" translate="no">Cierre en ' + (m.tipo === 'caminando' ? 'el inicio' : 'la esquina 1') + ': ' + TT.metros(m.cierre.distancia) +
-      ' en ' + TT.num(Math.max(1, m.cierre.minutos), 0) + ' min. Ya está repartido en ' + (m.tipo === 'caminando' ? 'los puntos según la hora de cada uno' : 'las esquinas según la hora de cada una') + '.</p>';
-    if (m.vueltas) html += '<p class="discreto" translate="no">Dos vueltas: la forma difiere ' + TT.metros(m.vueltas.promedio) + ' en promedio por esquina (la que más, ' +
-      TT.metros(m.vueltas.maxima) + ' en la esquina ' + TT.esc(m.vueltas.peor) + ')' +
-      (m.vueltas.corrimiento >= 0.5 ? '; la segunda vuelta quedó toda corrida ' + TT.metros(m.vueltas.corrimiento) + ', lo que no cambia la superficie' : '') +
-      '. Se usó el promedio de las dos.</p>';
+    if (esGps) html += veredicto();
     if (m.tipo === 'cinta' && m.cintaNota) html += '<div class="aviso">' + TT.esc(m.cintaNota) + '</div>';
     if (m.cintaComp) html += '<p class="discreto" translate="no">Comprobación ' + TT.esc(m.cintaComp.texto) + '</p>';
     return html;
@@ -144,7 +164,7 @@
     capa.querySelector('.txt').textContent = est.motivo === 'sin-senal' ? 'Buscando señal del GPS… Sal a donde se vea el cielo.' :
       est.motivo === 'mejorando' ? 'Ya casi: el GPS sigue mejorando.' : 'No hace falta quedarse quieto: ve caminando a la primera esquina, donde se vea el cielo.';
   }
-  /** Habilita "Tomar punto", "Cerrar en la esquina 1" y "Empezar" cuando el GPS ya se estabilizó. */
+  /** Habilita "Tomar punto", "Terminar en la esquina 1" y "Empezar" cuando el GPS ya se estabilizó. */
   function actualizarPreparando() {
     if (tomando) return;
     var est = TT.pos.estado();
@@ -174,7 +194,8 @@
           '<div class="acciones"><button class="btn" id="m-cancelar">Cancelar</button></div>';
       } else if (m.cerrada) {
         h += '<h2 style="margin-top:10px">Superficie</h2>' + resultado() + libreta() +
-          (m.tipo === 'esquinas' && m.cierre && !m.vueltas ? '<div class="acciones"><button class="btn ancho" id="m-vuelta">Dar otra vuelta (más preciso)</button></div>' : '') +
+          (m.tipo === 'esquinas' && m.cierre && !m.vueltas ? '<div class="acciones"><button class="btn ancho" id="m-vuelta">Dar otra vuelta (más preciso)</button></div>' +
+            '<small class="discreto explica">Mide cada esquina otra vez: si alguna salió mal, se nota y se corrige.</small>' : '') +
           '<div class="acciones"><button class="btn principal ancho" id="m-continuar"><svg class="ico ch"><use href="#i-mas"/></svg>Continuar midiendo</button></div>' +
           '<div class="acciones"><button class="btn" id="m-exportar"><svg class="ico ch"><use href="#i-compartir"/></svg>Exportar</button>' +
           '<button class="btn" id="m-guardar"><svg class="ico ch"><use href="#i-guardar"/></svg>Guardar</button>' +
@@ -197,10 +218,10 @@
         var k = m.vuelta2.puntos.length + 1;
         h += '<h2 style="margin-top:10px">Segunda vuelta</h2>' +
           '<p class="sub">' + (k <= n ? 'Ve a la esquina <b>' + k + '</b> y toca Tomar punto (' + (k - 1) + ' de ' + n + ').' :
-            'Regresa a la esquina 1 y toca Cerrar en la esquina 1.') + '</p>' + preparando() + selectorTiempo() +
+            'Regresa a la esquina 1 y toca Terminar en la esquina 1.') + '</p>' + preparando() + selectorTiempo() +
           '<div class="acciones"><button class="btn" id="m-foto"><svg class="ico ch"><use href="#i-camara"/></svg>Foto</button>' +
           (k <= n ? '<button class="btn principal" id="m-tomar"><svg class="ico ch"><use href="#i-mas"/></svg><span>Tomar punto</span></button>' :
-            '<button class="btn principal" id="m-cierre"><svg class="ico ch"><use href="#i-unir"/></svg><span>Cerrar en la esquina 1</span></button>') + '</div>' +
+            '<button class="btn principal" id="m-cierre"><svg class="ico ch"><use href="#i-unir"/></svg><span>Terminar en la esquina 1</span></button>') + '</div>' +
           '<div class="fila" style="justify-content:space-between;margin-top:6px;flex-wrap:wrap;gap:6px">' +
           (k > 1 ? '<button class="btn chico" id="m-deshacer"><svg class="ico ch"><use href="#i-deshacer"/></svg>Quitar el último</button>' : '') +
           '<button class="btn chico" id="m-sin-vuelta">Dejar la segunda vuelta</button></div>';
@@ -209,16 +230,20 @@
         h += '<div class="fila" style="margin-top:10px;justify-content:space-between"><h2>' + (n ? n + (n === 1 ? ' punto' : ' puntos') : 'Medir esquina por esquina') + '</h2>' +
           (n >= 3 ? '<span class="num" style="color:var(--res-strong);font-weight:600" translate="no">≈ ' + TT.miles(T.superficie(m.puntos), 1) + ' m²</span>' :
             n === 2 ? '<span class="num" translate="no">' + TT.metros(T.distancia(m.puntos[0], m.puntos[1])) + '</span>' : '') + '</div>' +
-          '<p class="sub">' + (n >= 3 && tel ? 'Camina a la siguiente esquina y toca Tomar punto. Al terminar, regresa a la esquina 1 y toca <b>Cerrar en la esquina 1</b>: así se corrige lo que el GPS se movió mientras medías.' :
+          '<p class="sub">' + (n >= 3 && tel ? 'Camina a la siguiente esquina y toca Tomar punto. Cuando tengas todas, abajo eliges cómo terminar.' :
             n ? 'Camina a la siguiente esquina y toca Tomar punto.' :
             'Párate en la primera esquina y toca Tomar punto. Sostén el teléfono encima de la esquina, con la pantalla hacia arriba.') + '</p>' +
           preparando() + selectorTiempo() +
           '<div class="acciones">' +
           '<button class="btn" id="m-foto"><svg class="ico ch"><use href="#i-camara"/></svg>Foto</button>' +
           '<button class="btn principal" id="m-tomar"><svg class="ico ch"><use href="#i-mas"/></svg><span>Tomar punto</span></button></div>' +
+          (n >= 3 && tel ? '<div class="terminar">' +
+            '<button class="btn ancho recomendado" id="m-cierre"><svg class="ico ch"><use href="#i-unir"/></svg><span>Terminar en la esquina 1</span></button>' +
+            '<small class="discreto explica">Regresa a donde empezaste: la app corrige lo que el GPS se movió y te dice si salió bien.</small>' +
+            '<button class="btn chico" id="m-unir">Terminar aquí</button>' +
+            '<small class="discreto explica">Más rápido, pero sin revisar el GPS.</small></div>' : '') +
           (n ? '<div class="fila" style="justify-content:space-between;margin-top:6px;flex-wrap:wrap;gap:6px">' +
-            (n >= 3 && tel ? '<button class="btn chico" id="m-cierre"><svg class="ico ch"><use href="#i-unir"/></svg><span>Cerrar en la esquina 1</span></button>' : '') +
-            (n >= 2 ? '<button class="btn chico" id="m-unir"><svg class="ico ch"><use href="#i-unir"/></svg>' + (n >= 3 && tel ? 'Unir sin cierre' : 'Unir puntos') + '</button>' : '') +
+            (n >= 2 && !(n >= 3 && tel) ? '<button class="btn chico" id="m-unir"><svg class="ico ch"><use href="#i-unir"/></svg>Unir puntos</button>' : '') +
             '<button class="btn chico" id="m-deshacer"><svg class="ico ch"><use href="#i-deshacer"/></svg>Quitar el último</button>' +
             '<button class="btn chico" id="m-borrar">Empezar de nuevo</button></div>' : guardadas());
       }

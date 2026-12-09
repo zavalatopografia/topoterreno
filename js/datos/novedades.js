@@ -12,6 +12,10 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   var LISTA = [
+    { version: '1.8.0', fecha: '2026-12-09', cambios: [
+      'Medir: los botones para terminar ahora dicen qué hacen: "Terminar en la esquina 1" (corrige lo que el GPS se movió y te dice si salió bien) o "Terminar aquí" (más rápido, sin revisar).',
+      'Medir: al final te dice en palabras si salió bien, regular o si mejor lo repites, y si las dos vueltas coinciden.'
+    ] },
     { version: '1.7.0', fecha: '2026-12-09', cambios: [
       'Medir: mientras el GPS se prepara, la pantalla se difumina y un círculo cuenta el minuto que falta. Mientras tanto solo puedes salir.',
       'Medir: si el GPS se movió mucho mientras tomabas un punto (por rebotes en bardas o edificios), te avisa y te deja repetirlo ahí mismo.'

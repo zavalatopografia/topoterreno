@@ -8,6 +8,11 @@ Las medidas son aproximadas: no es un plano oficial. Para un plano legal, contra
 
 ## Novedades
 
+### 1.8.0 (2026-12-09)
+
+- Medir: los botones para terminar ahora dicen qué hacen: "Terminar en la esquina 1" (corrige lo que el GPS se movió y te dice si salió bien) o "Terminar aquí" (más rápido, sin revisar).
+- Medir: al final te dice en palabras si salió bien, regular o si mejor lo repites, y si las dos vueltas coinciden.
+
 ### 1.7.0 (2026-12-09)
 
 - Medir: mientras el GPS se prepara, la pantalla se difumina y un círculo cuenta el minuto que falta. Mientras tanto solo puedes salir.
