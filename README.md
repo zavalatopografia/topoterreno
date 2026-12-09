@@ -8,6 +8,17 @@ Las medidas son aproximadas: no es un plano oficial. Para un plano legal, contra
 
 ## Novedades
 
+### 1.2.0 (2026-12-09)
+
+- Medir con la cámara: cada medida se queda fija en su lugar, como en el iPhone. Para seguir desde un punto, pon la mira encima y toca +.
+- Medir con la cámara: la mira se pega a lo que la cámara reconoce, para que las medidas largas no salgan de más.
+- Caminando: dice cada cuántos metros guarda un punto y con "Tomar punto aquí" pones uno cuando quieras.
+- Esquina por esquina: avisa si un punto quedó en el mismo lugar que el anterior.
+- Al terminar una medición se ve el plano de los puntos, y con "Continuar midiendo" sigues agregando puntos.
+- Con cinta: con 4 lados la diagonal es opcional (cuadrado o rectángulo a escuadra).
+- El inicio quedó más sencillo: tu terreno guardado aparece abajo y un plano nuevo se abre desde el menú. El GPS se elige dentro de Fotos con datos.
+- Los botones del croquis dicen qué hacen: "Dónde estoy" y "Ver todos los puntos".
+
 ### 1.1.1 (2026-12-09)
 
 - TopoTerreno Pro se puede activar con una clave (menú → TopoTerreno Pro → Tengo una clave).

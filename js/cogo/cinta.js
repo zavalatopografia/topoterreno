@@ -7,6 +7,8 @@
  * Herón se calcula con la forma estable de W. Kahan ("Miscalculating Area and Angles of a Needle-like Triangle",
  * 2014), que no pierde exactitud con triángulos muy delgados.
  *
+ * Un cuadrado o rectángulo también se puede sin diagonal (escuadra): se supone la esquina 2 a 90°.
+ *
  * Sin interfaz, sin internet.
  */
 (function (raiz, fabrica) {
@@ -81,5 +83,19 @@
     return { calculada: c, medida: medida, diferencia: medida - c };
   }
 
-  return { heron: heron, figura: figura, comprobar: comprobar };
+  /**
+   * Cuadrilátero sin diagonal medida, con la esquina 2 a escuadra (90°), como un cuadrado o un rectángulo:
+   * la diagonal 1–3 sale de Pitágoras con los lados 1–2 y 2–3. Si los lados opuestos no miden igual, la figura no es
+   * un rectángulo y la superficie puede salir mal: "diferencia" dice cuánto difieren (lo mayor de los dos pares).
+   * @param {number[]} lados  los 4 lados: 1–2, 2–3, 3–4, 4–1
+   * @returns {{diagonal, diferencia}}
+   */
+  function escuadra(lados) {
+    if (!Array.isArray(lados) || lados.length !== 4) throw new Error('Sin diagonal solo se puede con 4 lados (un cuadrado o un rectángulo).');
+    lados.forEach(function (v, i) { positivo(v, 'el lado ' + (i + 1) + '–' + (i + 2 > 4 ? 1 : i + 2)); });
+    return { diagonal: Math.hypot(lados[0], lados[1]),
+      diferencia: Math.max(Math.abs(lados[0] - lados[2]), Math.abs(lados[1] - lados[3])) };
+  }
+
+  return { heron: heron, figura: figura, comprobar: comprobar, escuadra: escuadra };
 });

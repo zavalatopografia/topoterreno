@@ -11,13 +11,12 @@
   TT.$$('[data-ir]').forEach(function (b) { b.addEventListener('click', function () { TT.ir(b.dataset.ir); }); });
   $('#abrir-regla').onclick = function () { Regla.abrir(); };
   $('#abrir-menu').onclick = function () { $('#menu').showModal(); };
-  $('#chip-gps').onclick = ventanaPosicion;
   $('#mapa-gps').onclick = ventanaPosicion;
+  TT.ventanaPosicion = ventanaPosicion;   // el botón del GPS vive en Fotos con datos
 
   function actualizarChips() {
-    var txt = TT.pos.nombreFuente() + ' · ' + TT.pos.textoPrecision();
-    $('#chip-gps span').textContent = txt;
     $('#mapa-gps span').textContent = TT.pos.textoPrecision();
+    var f = $('#ft-gps span'); if (f) f.textContent = TT.pos.nombreFuente() + ' · ' + TT.pos.textoPrecision();
   }
   document.addEventListener('tt:posicion', actualizarChips);
   document.addEventListener('tt:fuente', actualizarChips);
@@ -41,7 +40,7 @@
   $('#menu').addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-menu]'); if (!b) return;
     $('#menu').close();
-    ({ posicion: ventanaPosicion, ajustes: ventanaAjustes, pro: function () { Pro.mostrar(); }, novedades: ventanaNovedades, acerca: ventanaAcerca })[b.dataset.menu]();
+    ({ abrir: function () { TT.ir('terreno'); }, posicion: ventanaPosicion, ajustes: ventanaAjustes, pro: function () { Pro.mostrar(); }, novedades: ventanaNovedades, acerca: ventanaAcerca })[b.dataset.menu]();
   });
 
   function ventanaPosicion() {

@@ -106,7 +106,7 @@ button.chip:hover{border-color:var(--hot)}
 .mapa-arriba{position:absolute;left:0;right:0;top:0;padding:calc(10px + env(safe-area-inset-top,0px)) 10px 0;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
 .mapa-arriba>*{pointer-events:auto}
 .mapa-arriba .grupo{display:flex;gap:6px}
-.mapa-lado{position:absolute;right:10px;display:flex;flex-direction:column;gap:8px}
+.mapa-lado{position:absolute;right:10px;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
 .redondo{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:rgba(251,248,243,.96);color:var(--ink);box-shadow:var(--sombra);
   display:inline-flex;align-items:center;justify-content:center}
 .redondo:hover{border-color:var(--hot)}
@@ -238,14 +238,12 @@ dialog h2{font-size:20px}
       <button class="icono-btn" id="abrir-menu" aria-label="Menú"><svg class="ico"><use href="#i-menu"/></svg></button>
     </div>
     <div class="opciones">
-      <button class="opcion" data-ir="terreno"><svg class="ico"><use href="#i-pin"/></svg><span><b>Ver mi terreno</b><small>Con el QR de tu plano o un archivo</small></span></button>
-      <button class="opcion" data-ir="medir"><svg class="ico"><use href="#i-regla"/></svg><span><b>Medir</b><small>Esquina por esquina, caminando o con cinta</small></span></button>
-      <button class="opcion" data-ir="trazar"><svg class="ico"><use href="#i-trazo"/></svg><span><b>Trazar</b><small>Te llevo a cada esquina para clavar la estaca</small></span></button>
+      <button class="opcion" data-ir="medir"><svg class="ico"><use href="#i-regla"/></svg><span><b>Medir</b><small>Saca la superficie de un terreno que ya existe</small></span></button>
+      <button class="opcion" data-ir="trazar"><svg class="ico"><use href="#i-trazo"/></svg><span><b>Trazar</b><small>Marca en el suelo una figura que tú das (10 × 20 m…)</small></span></button>
       <button class="opcion" id="abrir-regla"><svg class="ico"><use href="#i-ar"/></svg><span><b>Medir con la cámara</b><small>Como una regla: de un punto a otro</small></span></button>
       <button class="opcion" data-ir="fotos"><svg class="ico"><use href="#i-camara"/></svg><span><b>Fotos con datos</b><small>Con fecha, lugar y nota</small></span></button>
     </div>
     <div class="reciente" id="reciente" hidden></div>
-    <div class="estado-gps"><button class="chip azul" id="chip-gps" translate="no"><svg class="ico ch"><use href="#i-sat"/></svg><span>GPS del teléfono</span></button></div>
   </div>
 </main>
 
@@ -260,8 +258,8 @@ dialog h2{font-size:20px}
     </div>
   </div>
   <div class="mapa-lado" id="mapa-lado">
-    <button class="redondo" id="mapa-yo" aria-label="Ir a mi posición"><svg class="ico ch"><use href="#i-centrar"/></svg></button>
-    <button class="redondo" id="mapa-todo" aria-label="Ver todo"><svg class="ico ch"><use href="#i-encuadrar"/></svg></button>
+    <button class="chip" id="mapa-yo"><svg class="ico ch"><use href="#i-centrar"/></svg><span>Dónde estoy</span></button>
+    <button class="chip" id="mapa-todo"><svg class="ico ch"><use href="#i-encuadrar"/></svg><span>Ver todos los puntos</span></button>
   </div>
   <div class="hoja" id="hoja"><div class="asa"></div><div id="hoja-contenido"></div></div>
 </section>
@@ -275,6 +273,7 @@ dialog h2{font-size:20px}
   <div class="caja">
     <div class="caja-cab"><h2>Menú</h2><button class="icono-btn" data-cerrar aria-label="Cerrar"><svg class="ico"><use href="#i-x"/></svg></button></div>
     <div class="menu-lista">
+      <button data-menu="abrir"><svg class="ico"><use href="#i-pin"/></svg>Abrir un plano (QR o archivo)</button>
       <button data-menu="posicion"><svg class="ico"><use href="#i-sat"/></svg>Posición: GPS del teléfono o receptor RTK</button>
       <button data-menu="ajustes"><svg class="ico"><use href="#i-regla"/></svg>Unidades y ajustes</button>
       <button data-menu="pro"><svg class="ico"><use href="#i-guardar"/></svg>TopoTerreno Pro</button>

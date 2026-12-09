@@ -3,8 +3,11 @@
  *  - Esquina por esquina: párate en cada esquina y toca "Tomar punto" (promedia unos segundos). Con 3 o más, "Unir
  *    puntos" cierra la figura sin lados cruzados. Si con esos puntos no sale una figura, quedan las líneas abiertas
  *    (punteadas) con sus distancias y el botón "Armar figura" para escoger el orden tocando los puntos.
- *  - Caminando: la app guarda un punto cada pocos metros mientras rodeas el terreno.
- *  - Con cinta: lados y diagonales desde el punto 1 (Herón, js/cogo/cinta.js).
+ *  - Caminando: la app guarda un punto cada 3 m que avanzas (cada metro con RTK) mientras rodeas el terreno, y con
+ *    "Tomar punto aquí" pones uno cuando quieras (por ejemplo en cada esquina) sin dejar de caminar.
+ *  - Con cinta: lados y diagonales desde el punto 1 (Herón, js/cogo/cinta.js). Con 4 lados la diagonal es opcional:
+ *    sin ella se supone la esquina 2 a escuadra (cuadrado o rectángulo).
+ * Al terminar, arriba sale el plano de los puntos (sin la posición del GPS) y "Continuar" deja seguir midiendo.
  * Con el GPS del teléfono todo es aproximado (3 a 5 m por esquina) y se dice cuánto puede variar la superficie.
  * Con un receptor RTK (Pro) los mismos botones dan centímetros. Exportar CSV es gratis; KML y DXF son Pro.
  */
@@ -25,7 +28,7 @@
   function pintar() {
     var c = TT.croquis;
     c.zona = m.tipo === 'cinta' ? null : m.zona;
-    c.sinYo = m.tipo === 'cinta';
+    c.sinYo = m.tipo === 'cinta' || m.cerrada;   // al terminar: el plano de los puntos, sin el GPS encima
     c.capas.medicion = m.puntos.length ? { puntos: m.puntos, orden: m.orden, cerrada: m.cerrada, abierta: m.abierta } : null;
     c.redibujar();
   }
@@ -61,6 +64,7 @@
         (conRtk ? '(receptor RTK).' : '(GPS ±' + TT.num(s * 2.45, 0) + ' m por esquina).') + '</p>';
       if (ev.nivel === 'chico') html += '<div class="aviso">El terreno es chico para el error del GPS del teléfono. Para medirlo mejor usa la cinta o un receptor RTK.</div>';
     }
+    if (m.tipo === 'cinta' && m.cintaNota) html += '<div class="aviso">' + TT.esc(m.cintaNota) + '</div>';
     if (m.cintaComp) html += '<p class="discreto" translate="no">Comprobación ' + TT.esc(m.cintaComp.texto) + '</p>';
     return html;
   }
@@ -76,6 +80,7 @@
           '<div class="acciones"><button class="btn" id="m-cancelar">Cancelar</button></div>';
       } else if (m.cerrada) {
         h += '<h2 style="margin-top:10px">Superficie</h2>' + resultado() + libreta() +
+          '<div class="acciones"><button class="btn principal ancho" id="m-continuar"><svg class="ico ch"><use href="#i-mas"/></svg>Continuar midiendo</button></div>' +
           '<div class="acciones"><button class="btn" id="m-exportar"><svg class="ico ch"><use href="#i-compartir"/></svg>Exportar</button>' +
           '<button class="btn" id="m-guardar"><svg class="ico ch"><use href="#i-guardar"/></svg>Guardar</button>' +
           '<button class="btn" id="m-nueva">Nueva</button></div>';
@@ -84,10 +89,13 @@
           '<div class="acciones"><button class="btn" id="m-armar"><svg class="ico ch"><use href="#i-unir"/></svg>Armar figura</button>' +
           '<button class="btn principal" id="m-seguir">Seguir midiendo</button></div>';
       } else if (m.tipo === 'caminando') {
-        h += '<h2 style="margin-top:10px">' + (caminar ? 'Caminando… ' + n + ' puntos' : 'Rodea el terreno caminando') + '</h2>' +
-          '<p class="sub">' + (caminar ? 'Camina por el lindero. Al volver al inicio toca Terminar.' : 'Párate en una esquina, toca Empezar y camina por todo el lindero.') + '</p>' +
-          (n >= 3 ? '<p class="num" translate="no">≈ ' + TT.miles(T.superficie(m.puntos), 1) + ' m²</p>' : '') +
-          '<div class="acciones">' + (caminar ? '<button class="btn principal" id="m-terminar">Terminar</button>' :
+        var cada = pasoCaminata();
+        h += '<div class="fila" style="margin-top:10px;justify-content:space-between"><h2>' + (caminar ? 'Caminando… ' + n + (n === 1 ? ' punto' : ' puntos') : 'Rodea el terreno caminando') + '</h2>' +
+          (n >= 3 ? '<span class="num" style="color:var(--res-strong);font-weight:600" translate="no">≈ ' + TT.miles(T.superficie(m.puntos), 1) + ' m²</span>' : '') + '</div>' +
+          '<p class="sub">' + (caminar ? 'Se guarda un punto cada ' + cada + ' que avanzas' + (n ? ' (<span id="m-falta" translate="no">' + faltaTexto() + '</span>)' : '') +
+            '. En cada esquina toca Tomar punto aquí. Al volver al inicio toca Terminar.' :
+            'Párate en una esquina y toca Empezar. Se guarda un punto cada ' + cada + ' que avanzas, y puedes tomar uno cuando quieras.') + '</p>' +
+          '<div class="acciones">' + (caminar ? '<button class="btn" id="m-aqui"><svg class="ico ch"><use href="#i-mas"/></svg>Tomar punto aquí</button><button class="btn principal" id="m-terminar">Terminar</button>' :
             (n ? '<button class="btn" id="m-borrar">Borrar</button>' : '') + '<button class="btn principal" id="m-empezar">Empezar</button>') + '</div>';
       } else {
         h += '<div class="fila" style="margin-top:10px;justify-content:space-between"><h2>' + (n ? n + (n === 1 ? ' punto' : ' puntos') : 'Medir esquina por esquina') + '</h2>' +
@@ -127,12 +135,14 @@
     en('m-borrar', function () { if (confirm('¿Borrar los puntos de esta medición?')) { m = nueva(m.tipo); guardarActual(); render(); } });
     en('m-nueva', function () { m = nueva(m.tipo); guardarActual(); render(); });
     en('m-seguir', function () { m.abierta = false; m.orden = null; guardarActual(); render(); });
+    en('m-continuar', continuar);
+    en('m-aqui', puntoAqui);
     en('m-armar', function () { m.armando = []; render(); });
     en('m-cancelar', function () { m.armando = null; render(); });
     en('m-exportar', exportar);
     en('m-guardar', guardarRegistro);
     en('m-guardadas', verGuardadas);
-    en('m-empezar', empezarCaminata);
+    en('m-empezar', function () { empezarCaminata(false); });
     en('m-terminar', terminarCaminata);
     en('m-calcular', calcularCinta);
     var nl = c.querySelector('#m-n');
@@ -148,6 +158,13 @@
     if (b) b.textContent = 'Tomando…';
     TT.pos.tomar({ alAvance: function (f) { if (b) b.textContent = 'Tomando… ' + Math.round(f * 100) + ' %'; } }).then(function (p) {
       tomando = false;
+      var ult = m.puntos[m.puntos.length - 1];
+      if (ult) {
+        var u = TT.pos.utm(p, m.zona.zona, m.zona.hemisferio), d = T.distancia(ult, u);
+        // más cerca que el error del GPS: para el teléfono es el mismo lugar (aunque marque unos centímetros o metros)
+        if (d < Math.min(p.precision || 0, 3) && !confirm('Este punto quedó a ' + TT.metros(d) + ' del anterior. Con el GPS ' +
+          TT.pos.textoPrecision(p) + ' eso es como si fuera el mismo lugar: el GPS se mueve solo aunque no te muevas.\n\n¿Lo agrego de todos modos?')) { render(); return; }
+      }
       agregar(p);
     }, function (e) { tomando = false; if (b) b.textContent = 'Tomar punto'; TT.aviso(e.message, 5000); });
   }
@@ -186,19 +203,39 @@
   }
 
   // ---------- caminando ----------
-  function empezarCaminata() {
-    m.puntos = []; m.orden = null; m.cerrada = false; m.abierta = false;
+  function pasoMetros(p) { p = p || TT.pos.ultimo; return p && p.precision < 0.5 ? 1 : 3; }   // con RTK cada metro; con el teléfono cada 3 m
+  function pasoCaminata() { return pasoMetros() === 1 ? 'metro' : pasoMetros() + ' m'; }
+  function faltaTexto() {
+    var ult = m.puntos[m.puntos.length - 1], p = TT.pos.ultimo;
+    if (!ult || !p) return '';
+    var u = TT.pos.utm(p, m.zona.zona, m.zona.hemisferio), f = Math.max(0, pasoMetros(p) - T.distancia(ult, u));
+    return 'el siguiente en ' + TT.num(f, 1) + ' m';
+  }
+  function empezarCaminata(seguir) {
+    if (!seguir) { m.puntos = []; }
+    m.orden = null; m.cerrada = false; m.abierta = false;
     caminar = function (ev) {
       var p = ev.detail; if (!p) return;
       var u = TT.pos.utm(p, m.zona && m.zona.zona, m.zona && m.zona.hemisferio);
       var ult = m.puntos[m.puntos.length - 1];
-      var paso = p.precision < 0.5 ? 1 : 3;   // con RTK cada metro; con el teléfono cada 3 m
-      if (ult && T.distancia(ult, u) < paso) return;
+      if (ult && T.distancia(ult, u) < pasoMetros(p)) { var f = TT.$('#m-falta'); if (f) f.textContent = faltaTexto(); return; }
       agregar(p);
     };
     document.addEventListener('tt:posicion', caminar);
     if (TT.pos.ultimo) caminar({ detail: TT.pos.ultimo });
     render();
+  }
+  /** Caminando: un punto donde estás ahora, sin esperar a avanzar. */
+  function puntoAqui() {
+    var p = TT.pos.ultimo;
+    if (!p) { TT.aviso(TT.pos.error || 'Todavía no hay señal de GPS.', 5000); return; }
+    agregar(p); if (navigator.vibrate) navigator.vibrate(15);
+  }
+  /** Después de ver la superficie: seguir agregando puntos a la misma medición. */
+  function continuar() {
+    m.cerrada = false; m.abierta = false; m.orden = null;
+    if (m.tipo === 'caminando') empezarCaminata(true); else { guardarActual(); render(); }
+    TT.croquis.encuadrar();
   }
   function detenerCaminata() { if (caminar) document.removeEventListener('tt:posicion', caminar); caminar = null; }
   function terminarCaminata() {
@@ -216,7 +253,7 @@
       '<label class="campo">¿Cuántos lados tiene?<select id="m-n">' + [3, 4, 5, 6, 7, 8].map(function (k) { return '<option' + (k === n ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></label>' +
       '<div class="rejilla">';
     for (var i = 0; i < n; i++) h += '<label class="campo">Lado ' + nombreLado(i, n) + '<input inputmode="decimal" data-lado="' + i + '" value="' + TT.esc(c.lados[i] == null ? '' : c.lados[i]) + '"></label>';
-    for (var k = 0; k < n - 3; k++) h += '<label class="campo">Diagonal 1–' + (k + 3) + '<input inputmode="decimal" data-diag="' + k + '" value="' + TT.esc(c.diag[k] == null ? '' : c.diag[k]) + '"></label>';
+    for (var k = 0; k < n - 3; k++) h += '<label class="campo">Diagonal 1–' + (k + 3) + (n === 4 ? ' <small class="discreto">(opcional si es cuadrado o rectángulo)</small>' : '') + '<input inputmode="decimal" data-diag="' + k + '" value="' + TT.esc(c.diag[k] == null ? '' : c.diag[k]) + '"></label>';
     if (n >= 4) h += '<label class="campo">Comprobación 2–4 (opcional)<input inputmode="decimal" id="m-comp" value="' + TT.esc(c.comp || '') + '"></label>';
     h += '</div><div class="acciones"><button class="btn principal" id="m-calcular">Calcular</button></div>';
     if (m.cerrada) h += resultado() + '<div class="acciones"><button class="btn" id="m-exportar"><svg class="ico ch"><use href="#i-compartir"/></svg>Exportar</button><button class="btn" id="m-guardar">Guardar</button></div>';
@@ -232,10 +269,18 @@
     var c = TT.$('#hoja-contenido'); leerCinta(c);
     var n = m.cinta.n;
     try {
-      var lados = m.cinta.lados.slice(0, n).map(numero), diag = m.cinta.diag.slice(0, n - 3).map(numero);
+      var lados = m.cinta.lados.slice(0, n).map(numero), diag = m.cinta.diag.slice(0, n - 3).map(numero), nota = null;
+      if (n === 4 && !Number.isFinite(diag[0]) && String(m.cinta.diag[0] || '').trim() === '') {
+        // sin diagonal: cuadrado o rectángulo, la esquina 2 a escuadra (90°)
+        var esc = COGO.cinta.escuadra(lados);
+        diag = [esc.diagonal];
+        nota = 'Sin la diagonal se supuso que las esquinas son a escuadra (90°), como un cuadrado o un rectángulo.' +
+          (esc.diferencia > 0.01 * Math.max(lados[0], lados[1]) ? ' Ojo: los lados de enfrente no miden igual (' + TT.num(esc.diferencia * 100, 0) +
+            ' cm de diferencia), así que no es un rectángulo exacto. Mide la diagonal 1–3 para que la superficie salga bien.' : '');
+      }
       var r = COGO.cinta.figura(lados, diag);
       m.puntos = r.puntos.map(function (p, i) { return { e: p.e, n: p.n, nombre: String(i + 1) }; });
-      m.orden = null; m.cerrada = true; m.abierta = false; m.cintaComp = null;
+      m.orden = null; m.cerrada = true; m.abierta = false; m.cintaComp = null; m.cintaNota = nota;
       var comp = numero(m.cinta.comp);
       if (n >= 4 && Number.isFinite(comp)) {
         var k = COGO.cinta.comprobar(r.puntos, 1, 3, comp);

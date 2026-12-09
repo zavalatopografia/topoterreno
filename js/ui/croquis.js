@@ -14,7 +14,7 @@
   var cv = document.getElementById('croquis'), ctx = cv.getContext('2d');
   var dpr = 1, W = 0, H = 0;
   var vista = { e: 0, n: 0, s: 2 }, hayVista = false, seguir = false;
-  var margenAbajo = 0, MARGEN_ARRIBA = 64;
+  var margenAbajo = 0, margenHoja = 0, MARGEN_ARRIBA = 64;   // margenAbajo = la hoja más los botones del lado
   var pendiente = false;
 
   var TEMAS = {
@@ -77,7 +77,7 @@
   }
   function escala(t) {
     var d = paso(), px = d * vista.s, x = 14, y = MARGEN_ARRIBA - 8 + 0;
-    y = H - margenAbajo - 14;
+    y = H - margenHoja - 14;
     if (y < MARGEN_ARRIBA + 20) return;
     ctx.strokeStyle = t.tinta; ctx.lineWidth = 1.5; ctx.beginPath();
     ctx.moveTo(x, y - 4); ctx.lineTo(x, y); ctx.lineTo(x + px, y); ctx.lineTo(x + px, y - 4); ctx.stroke();
@@ -213,7 +213,7 @@
     var mine = Infinity, maxe = -Infinity, minn = Infinity, maxn = -Infinity;
     l.forEach(function (q) { mine = Math.min(mine, q.e); maxe = Math.max(maxe, q.e); minn = Math.min(minn, q.n); maxn = Math.max(maxn, q.n); });
     var ancho = Math.max(maxe - mine, 4), alto = Math.max(maxn - minn, 4);
-    var disponibleAlto = Math.max(80, H - MARGEN_ARRIBA - margenAbajo - 50);
+    var disponibleAlto = Math.max(80, H - MARGEN_ARRIBA - margenAbajo - 30);
     vista.e = (mine + maxe) / 2; vista.n = (minn + maxn) / 2;
     vista.s = Math.min((W - 60) / ancho, disponibleAlto / alto);
     if (!Number.isFinite(vista.s) || vista.s <= 0) vista.s = 2;
@@ -227,9 +227,11 @@
   }
   function ajustarMargen() {
     var h = document.getElementById('hoja');
-    margenAbajo = h && !h.hidden ? h.offsetHeight : 0;
+    margenHoja = h && !h.hidden ? h.offsetHeight : 0;
     var lado = document.getElementById('mapa-lado');
-    if (lado) lado.style.bottom = (margenAbajo + 12) + 'px';
+    if (lado) lado.style.bottom = (margenHoja + 12) + 'px';
+    // el dibujo se acomoda arriba de los botones "Dónde estoy" y "Ver todos los puntos" para que no lo tapen
+    margenAbajo = margenHoja + (lado ? lado.offsetHeight + 16 : 0);
     redibujar();
   }
   function reiniciar() { hayVista = false; seguir = false; capas.terreno = capas.medicion = capas.trazo = capas.objetivo = null; }

@@ -103,6 +103,7 @@
   function render() {
     var h = cab('Fotos con datos') +
       '<p class="sub">Cada foto lleva la fecha, dónde estabas, hacia dónde mirabas y la mojonera más cercana.</p>' +
+      '<p><button class="chip azul" id="ft-gps" translate="no"><svg class="ico ch"><use href="#i-sat"/></svg><span>' + TT.esc(TT.pos.nombreFuente() + ' · ' + TT.pos.textoPrecision()) + '</span></button></p>' +
       '<div class="acciones"><button class="btn principal ancho" id="ft-tomar"><svg class="ico ch"><use href="#i-camara"/></svg><span>Tomar foto</span></button></div>';
     if (!lista.length) h += '<p class="discreto" style="margin-top:18px">Todavía no hay fotos.</p>';
     else {
@@ -116,6 +117,7 @@
     cont.innerHTML = h;
     TT.$('#ft-atras').onclick = TT.volver;
     TT.$('#ft-tomar').onclick = tomar;
+    TT.$('#ft-gps').onclick = function () { if (TT.ventanaPosicion) TT.ventanaPosicion(); };
     var rep = TT.$('#ft-reporte'); if (rep) rep.onclick = elegirReporte;
     TT.$$('.fotos li').forEach(function (li) { li.onclick = function () { ver(+li.dataset.i); }; });
   }
