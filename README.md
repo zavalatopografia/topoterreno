@@ -8,6 +8,16 @@ Las medidas son aproximadas: no es un plano oficial. Para un plano legal, contra
 
 ## Novedades
 
+### 1.6.0 (2026-12-09)
+
+- Medir con el GPS del teléfono: antes de medir espera a que el GPS se estabilice (alrededor de un minuto, como los equipos de topografía). Con internet se prepara más rápido.
+- Medir con el GPS del teléfono: cada punto se promedia sin los saltos del GPS (cuando se pasa a Wi-Fi o a antenas) y dando más peso a las lecturas más precisas.
+- Esquinas: "Cerrar en la esquina 1". Al terminar regresas a la esquina 1, y lo que el GPS se movió mientras medías se reparte en las esquinas según la hora de cada una. Te dice de cuánto fue el cierre.
+- Esquinas: "Dar otra vuelta" mide cada esquina otra vez, usa el promedio de las dos vueltas y dice cuánto difiere la forma.
+- Caminando: se quitan los saltos del GPS, y si terminas en el punto de inicio se corrige lo que el GPS se movió.
+- El margen de la superficie ahora usa el error real del GPS del teléfono (antes salía más optimista).
+- Medir con la cámara: la calibración fina de 15 segundos ahora es de Pro. La normal y la corta son iguales para todos.
+
 ### 1.5.0 (2026-12-09)
 
 - Medir con la cámara: si caminas más de 4 m o se pierde la imagen más de 2 segundos, pide un 8 corto antes del siguiente punto para no perder la escala.

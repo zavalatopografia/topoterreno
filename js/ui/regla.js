@@ -13,7 +13,7 @@
  * Para medir lo mejor posible con una sola cámara (investigación de 2026-12; las cuentas en js/cogo/regla.js):
  *  1. Antes de medir se pide mover el teléfono haciendo un 8: la escala sale del acelerómetro y necesita movimiento
  *     en varias direcciones (en línea recta el error de escala es casi el doble que en un 8). "Calibración fina":
- *     15 s en movimiento (en ORB-SLAM3 el error de escala baja de 5 % a los 2 s a 1 % a los 15 s). Si camina más de
+ *     15 s en movimiento, con Pro (en ORB-SLAM3 el error de escala baja de 5 % a los 2 s a 1 % a los 15 s). Si camina más de
  *     4 m o se pierde la imagen más de 2 s, pide un 8 corto antes del siguiente punto nuevo.
  *  2. La mira es la mediana de los últimos 5 cuadros (sin saltos y sin retraso) y el punto se toma de lo que se veía
  *     JUSTO ANTES de tocar + (al tocar, el dedo mueve el teléfono).
@@ -45,7 +45,8 @@
   function area(a) { return TT.num(a, 2) + ' m²'; }
   function escalas() { return (TT.leer(CLAVE_ESCALAS, []) || []).filter(function (e) { return e && Number.isFinite(e.k); }); }
   function aprendida() { return R.escalaAprendida(escalas().map(function (e) { return e.k; })); }
-  function calibracion() { return TT.leer(CLAVE_CALIB, 'normal') === 'fina' ? 'fina' : 'normal'; }
+  /** La calibración fina (15 s) es de Pro; la normal y el 8 corto son iguales para todos. */
+  function calibracion() { return TT.leer(CLAVE_CALIB, 'normal') === 'fina' && pro() ? 'fina' : 'normal'; }
   function numero(v) { var x = parseFloat(String(v == null ? '' : v).replace(',', '.')); return Number.isFinite(x) ? x : NaN; }
 
   // ---------- antes de empezar ----------
@@ -85,7 +86,7 @@
       '<small class="discreto">La fina: para medidas largas o importantes</small></div>' +
       '<div class="pestanas" role="tablist" style="margin-top:4px">' +
       '<button role="tab" data-calib="normal" aria-selected="' + (calibracion() === 'normal') + '">Normal · unos segundos</button>' +
-      '<button role="tab" data-calib="fina" aria-selected="' + (calibracion() === 'fina') + '">Fina · 15 s</button></div></div>' +
+      '<button role="tab" data-calib="fina" aria-selected="' + (calibracion() === 'fina') + '">Fina · 15 s' + Pro.etiqueta() + '</button></div></div>' +
       (libre ? '' : '<div class="aviso">Gratis: hasta 4 puntos por figura, 4 puntos al día y 12 a la semana. ' +
         (TT.leer(CLAVE_VISTO, false) ? 'Te quedan ' + c.quedan + ' hoy.' : 'Con Pro, sin límite.') + '</div>') +
       '<p class="discreto">Mide de frente y a 1–2 m. Para algo largo, pon cada punta desde cerca y camina despacio entre ellas. ' +
@@ -95,6 +96,7 @@
     TT.guardar(CLAVE_VISTO, true);
     v.querySelectorAll('[data-calib]').forEach(function (b) {
       b.onclick = function () {
+        if (b.dataset.calib === 'fina' && !Pro.pedir('Calibración fina de 15 segundos para medir con la cámara')) return;
         TT.guardar(CLAVE_CALIB, b.dataset.calib);
         v.querySelectorAll('[data-calib]').forEach(function (o) { o.setAttribute('aria-selected', String(o === b)); });
       };

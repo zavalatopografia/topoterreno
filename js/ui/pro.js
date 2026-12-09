@@ -65,7 +65,7 @@
     'Conectar un receptor RTK (precisión de centímetros)',
     'Exportar a DXF y KML',
     'Reportes en PDF con tu logo y los datos de tu empresa',
-    'Medir con la cámara sin límite'
+    'Medir con la cámara sin límite y con calibración fina (15 s)'
   ];
 
   function pedir(funcion) {

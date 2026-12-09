@@ -9,6 +9,12 @@
  *    sin ella se supone la esquina 2 a escuadra (cuadrado o rectángulo).
  * Al terminar, arriba sale el plano de los puntos (sin la posición del GPS) y "Continuar" deja seguir midiendo.
  * Con el GPS del teléfono todo es aproximado (3 a 5 m por esquina) y se dice cuánto puede variar la superficie.
+ * Para afinar el GPS del teléfono (js/cogo/gps.js), todo dentro de la misma opción:
+ *  - antes de medir espera a que el GPS se estabilice (~1 min, como los equipos);
+ *  - cada punto se promedia sin saltos y pesado por su precisión (TT.pos.tomar);
+ *  - "Cerrar en la esquina 1": al terminar se mide otra vez la esquina 1 y lo que el GPS se movió mientras medías se
+ *    reparte según la hora de cada esquina; Caminando hace lo mismo si terminas en el inicio;
+ *  - "Dar otra vuelta": se mide cada esquina otra vez (con su cierre), se promedian y se dice cuánto difieren.
  * Con un receptor RTK (Pro) los mismos botones dan centímetros. Exportar CSV es gratis; KML y DXF son Pro.
  */
 (function () {
@@ -38,8 +44,9 @@
 
   function nueva(tipo) {
     return { tipo: tipo, puntos: [], zona: null, orden: null, cerrada: false, abierta: false, armando: null,
-      cinta: { n: 4, lados: [], diag: [], comp: '' }, marco: null };
+      cinta: { n: 4, lados: [], diag: [], comp: '' }, marco: null, cierre: null, vuelta2: null, vueltas: null };
   }
+  function conTelefono() { var p = TT.pos.ultimo; return !p || p.calidad === 'telefono'; }
   function guardarActual() { TT.guardar(CLAVE, m); }
 
   // ---------- croquis ----------
@@ -82,10 +89,43 @@
         (conRtk ? '(receptor RTK).' : '(GPS ±' + TT.num(s * 2.45, 0) + ' m por esquina).') + '</p>';
       if (ev.nivel === 'chico') html += '<div class="aviso">El terreno es chico para el error del GPS del teléfono. Para medirlo mejor usa la cinta o un receptor RTK.</div>';
     }
+    if (m.cierre) html += '<p class="discreto" translate="no">Cierre en ' + (m.tipo === 'caminando' ? 'el inicio' : 'la esquina 1') + ': ' + TT.metros(m.cierre.distancia) +
+      ' en ' + TT.num(Math.max(1, m.cierre.minutos), 0) + ' min. Ya está repartido en ' + (m.tipo === 'caminando' ? 'los puntos según la hora de cada uno' : 'las esquinas según la hora de cada una') + '.</p>';
+    if (m.vueltas) html += '<p class="discreto" translate="no">Dos vueltas: la forma difiere ' + TT.metros(m.vueltas.promedio) + ' en promedio por esquina (la que más, ' +
+      TT.metros(m.vueltas.maxima) + ' en la esquina ' + TT.esc(m.vueltas.peor) + ')' +
+      (m.vueltas.corrimiento >= 0.5 ? '; la segunda vuelta quedó toda corrida ' + TT.metros(m.vueltas.corrimiento) + ', lo que no cambia la superficie' : '') +
+      '. Se usó el promedio de las dos.</p>';
     if (m.tipo === 'cinta' && m.cintaNota) html += '<div class="aviso">' + TT.esc(m.cintaNota) + '</div>';
     if (m.cintaComp) html += '<p class="discreto" translate="no">Comprobación ' + TT.esc(m.cintaComp.texto) + '</p>';
     return html;
   }
+
+  /** Mientras el GPS del teléfono se estabiliza (como los equipos de topografía). */
+  function preparando() {
+    var est = TT.pos.estado();
+    return '<p class="discreto" id="m-prep"' + (est.listo ? ' hidden' : '') + '>Como los equipos de topografía, el GPS necesita alrededor de un minuto ' +
+      'para estabilizarse antes de medir. Con internet se prepara más rápido.</p>';
+  }
+  function textoPreparando(est) {
+    return est.motivo === 'sin-senal' ? 'Buscando GPS…' : est.motivo === 'mejorando' ? 'El GPS sigue mejorando…' : 'Preparando GPS… ' + est.faltan + ' s';
+  }
+  var estabaListo = null;
+  /** Habilita "Tomar punto", "Cerrar en la esquina 1" y "Empezar" cuando el GPS ya se estabilizó. */
+  function actualizarPreparando() {
+    if (tomando) return;
+    var est = TT.pos.estado(), botones = ['#m-tomar', '#m-cierre', '#m-empezar'].map(function (q) { return TT.$(q); }).filter(Boolean);
+    if (!botones.length) return;
+    botones.forEach(function (b) {
+      b.disabled = !est.listo;
+      var sp = b.querySelector('span'), destino = sp || b;
+      if (!b.dataset.texto) b.dataset.texto = destino.textContent;
+      destino.textContent = est.listo ? b.dataset.texto : textoPreparando(est);
+    });
+    var pr = TT.$('#m-prep'); if (pr) pr.hidden = est.listo;
+    if (est.listo && estabaListo === false && navigator.vibrate) navigator.vibrate(30);
+    estabaListo = est.listo;
+  }
+  document.addEventListener('tt:posicion', actualizarPreparando);
 
   function render() {
     var h = pestanas();
@@ -98,6 +138,7 @@
           '<div class="acciones"><button class="btn" id="m-cancelar">Cancelar</button></div>';
       } else if (m.cerrada) {
         h += '<h2 style="margin-top:10px">Superficie</h2>' + resultado() + libreta() +
+          (m.tipo === 'esquinas' && m.cierre && !m.vueltas ? '<div class="acciones"><button class="btn ancho" id="m-vuelta">Dar otra vuelta (más preciso)</button></div>' : '') +
           '<div class="acciones"><button class="btn principal ancho" id="m-continuar"><svg class="ico ch"><use href="#i-mas"/></svg>Continuar midiendo</button></div>' +
           '<div class="acciones"><button class="btn" id="m-exportar"><svg class="ico ch"><use href="#i-compartir"/></svg>Exportar</button>' +
           '<button class="btn" id="m-guardar"><svg class="ico ch"><use href="#i-guardar"/></svg>Guardar</button>' +
@@ -113,19 +154,35 @@
           '<p class="sub">' + (caminar ? 'Se guarda un punto cada ' + cada + ' que avanzas' + (n ? ' (<span id="m-falta" translate="no">' + faltaTexto() + '</span>)' : '') +
             '. En cada esquina toca Tomar punto aquí. Al volver al inicio toca Terminar.' :
             'Párate en una esquina y toca Empezar. Se guarda un punto cada ' + cada + ' que avanzas, y puedes tomar uno cuando quieras.') + '</p>' +
+          (caminar ? '' : preparando()) +
           '<div class="acciones">' + (caminar ? '<button class="btn" id="m-foto"><svg class="ico ch"><use href="#i-camara"/></svg>Foto</button><button class="btn" id="m-aqui"><svg class="ico ch"><use href="#i-mas"/></svg>Tomar punto aquí</button><button class="btn principal" id="m-terminar">Terminar</button>' :
             (n ? '<button class="btn" id="m-borrar">Borrar</button>' : '') + '<button class="btn principal" id="m-empezar">Empezar</button>') + '</div>';
+      } else if (m.vuelta2) {
+        var k = m.vuelta2.puntos.length + 1;
+        h += '<h2 style="margin-top:10px">Segunda vuelta</h2>' +
+          '<p class="sub">' + (k <= n ? 'Ve a la esquina <b>' + k + '</b> y toca Tomar punto (' + (k - 1) + ' de ' + n + ').' :
+            'Regresa a la esquina 1 y toca Cerrar en la esquina 1.') + '</p>' + preparando() + selectorTiempo() +
+          '<div class="acciones"><button class="btn" id="m-foto"><svg class="ico ch"><use href="#i-camara"/></svg>Foto</button>' +
+          (k <= n ? '<button class="btn principal" id="m-tomar"><svg class="ico ch"><use href="#i-mas"/></svg><span>Tomar punto</span></button>' :
+            '<button class="btn principal" id="m-cierre"><svg class="ico ch"><use href="#i-unir"/></svg><span>Cerrar en la esquina 1</span></button>') + '</div>' +
+          '<div class="fila" style="justify-content:space-between;margin-top:6px;flex-wrap:wrap;gap:6px">' +
+          (k > 1 ? '<button class="btn chico" id="m-deshacer"><svg class="ico ch"><use href="#i-deshacer"/></svg>Quitar el último</button>' : '') +
+          '<button class="btn chico" id="m-sin-vuelta">Dejar la segunda vuelta</button></div>';
       } else {
+        var tel = conTelefono();
         h += '<div class="fila" style="margin-top:10px;justify-content:space-between"><h2>' + (n ? n + (n === 1 ? ' punto' : ' puntos') : 'Medir esquina por esquina') + '</h2>' +
           (n >= 3 ? '<span class="num" style="color:var(--res-strong);font-weight:600" translate="no">≈ ' + TT.miles(T.superficie(m.puntos), 1) + ' m²</span>' :
             n === 2 ? '<span class="num" translate="no">' + TT.metros(T.distancia(m.puntos[0], m.puntos[1])) + '</span>' : '') + '</div>' +
-          '<p class="sub">' + (n ? 'Camina a la siguiente esquina y toca Tomar punto.' : 'Párate en la primera esquina y toca Tomar punto.') + '</p>' +
-          selectorTiempo() +
+          '<p class="sub">' + (n >= 3 && tel ? 'Camina a la siguiente esquina y toca Tomar punto. Al terminar, regresa a la esquina 1 y toca <b>Cerrar en la esquina 1</b>: así se corrige lo que el GPS se movió mientras medías.' :
+            n ? 'Camina a la siguiente esquina y toca Tomar punto.' :
+            'Párate en la primera esquina y toca Tomar punto. Sostén el teléfono encima de la esquina, con la pantalla hacia arriba.') + '</p>' +
+          preparando() + selectorTiempo() +
           '<div class="acciones">' +
           '<button class="btn" id="m-foto"><svg class="ico ch"><use href="#i-camara"/></svg>Foto</button>' +
           '<button class="btn principal" id="m-tomar"><svg class="ico ch"><use href="#i-mas"/></svg><span>Tomar punto</span></button></div>' +
           (n ? '<div class="fila" style="justify-content:space-between;margin-top:6px;flex-wrap:wrap;gap:6px">' +
-            (n >= 2 ? '<button class="btn chico" id="m-unir"><svg class="ico ch"><use href="#i-unir"/></svg>Unir puntos</button>' : '') +
+            (n >= 3 && tel ? '<button class="btn chico" id="m-cierre"><svg class="ico ch"><use href="#i-unir"/></svg><span>Cerrar en la esquina 1</span></button>' : '') +
+            (n >= 2 ? '<button class="btn chico" id="m-unir"><svg class="ico ch"><use href="#i-unir"/></svg>' + (n >= 3 && tel ? 'Unir sin cierre' : 'Unir puntos') + '</button>' : '') +
             '<button class="btn chico" id="m-deshacer"><svg class="ico ch"><use href="#i-deshacer"/></svg>Quitar el último</button>' +
             '<button class="btn chico" id="m-borrar">Empezar de nuevo</button></div>' : guardadas());
       }
@@ -133,6 +190,7 @@
     h += '<p class="nota">' + TT.esc(TT.AVISO_APROX) + '</p>';
     var c = TT.hoja(h);
     conectar(c);
+    actualizarPreparando();
     pintar();
   }
 
@@ -151,6 +209,9 @@
     });
     function en(id, f) { var b = c.querySelector('#' + id); if (b) b.onclick = f; }
     en('m-tomar', tomarPunto);
+    en('m-cierre', cerrarEnUno);
+    en('m-vuelta', otraVuelta);
+    en('m-sin-vuelta', function () { m.vuelta2 = null; unir(); });
     c.querySelectorAll('[data-tiempo]').forEach(function (b) {
       b.onclick = function () {
         if (b.dataset.tiempo !== 'otro') { TT.guardar(CLAVE_TIEMPO, +b.dataset.tiempo); render(); return; }
@@ -162,7 +223,7 @@
       };
     });
     en('m-unir', unir);
-    en('m-deshacer', function () { m.puntos.pop(); guardarActual(); render(); });
+    en('m-deshacer', function () { (m.vuelta2 ? m.vuelta2.puntos : m.puntos).pop(); guardarActual(); render(); });
     en('m-borrar', function () { if (confirm('¿Borrar los puntos de esta medición?')) { m = nueva(m.tipo); guardarActual(); render(); } });
     en('m-nueva', function () { m = nueva(m.tipo); guardarActual(); render(); });
     en('m-seguir', function () { m.abierta = false; m.orden = null; guardarActual(); render(); });
@@ -183,14 +244,20 @@
 
   // ---------- esquina por esquina ----------
   var tomando = false;
-  function tomarPunto() {
+  /** Promedia unos segundos con el botón contando y llama alListo con la posición. */
+  function medirAhora(id, alListo) {
     if (tomando) return;
-    var b = TT.$('#m-tomar span');
+    var boton = TT.$(id), b = boton && (boton.querySelector('span') || boton), antes = b ? b.textContent : '';
     tomando = true;
     if (b) b.textContent = 'Tomando…';
     var seg = tiempo();
     TT.pos.tomar({ segundos: seg, alAvance: function (f) { if (b) b.textContent = 'Quieto… ' + textoTiempo(Math.max(1, Math.ceil(seg * (1 - f)))); } }).then(function (p) {
-      tomando = false;
+      tomando = false; alListo(p);
+    }, function (e) { tomando = false; if (b) b.textContent = antes; TT.aviso(e.message, 5000); });
+  }
+  function tomarPunto() {
+    medirAhora('#m-tomar', function (p) {
+      if (m.vuelta2) { agregarVuelta2(p); return; }
       var ult = m.puntos[m.puntos.length - 1];
       if (ult) {
         var u = TT.pos.utm(p, m.zona.zona, m.zona.hemisferio), d = T.distancia(ult, u);
@@ -199,13 +266,56 @@
           TT.pos.textoPrecision(p) + ' eso es como si fuera el mismo lugar: el GPS se mueve solo aunque no te muevas.\n\n¿Lo agrego de todos modos?')) { render(); return; }
       }
       agregar(p);
-    }, function (e) { tomando = false; if (b) b.textContent = 'Tomar punto'; TT.aviso(e.message, 5000); });
+    });
+  }
+  function agregarVuelta2(p) {
+    var u = TT.pos.utm(p, m.zona.zona, m.zona.hemisferio);
+    m.vuelta2.puntos.push({ e: u.e, n: u.n, z: p.alt, sigma: p.sigma, hora: p.hora || Date.now() });
+    guardarActual(); render();
+  }
+  /** Las coordenadas corregidas de vuelta a los puntos (con su latitud y longitud). */
+  function ponerCoordenadas(destino, corregidos) {
+    destino.forEach(function (q, i) {
+      q.e = corregidos[i].e; q.n = corregidos[i].n;
+      var g = COGO.utm.utmAGeograficas(q.e, q.n, m.zona.zona, m.zona.hemisferio);
+      q.lat = g.lat; q.lon = g.lon;
+    });
+  }
+  function conHora(q) { return { e: q.e, n: q.n, t: q.hora }; }
+  /** Cierre: la esquina 1 otra vez; lo que el GPS se movió se reparte según la hora (COGO.gps.corregirDeriva). */
+  function cerrarEnUno() {
+    medirAhora('#m-cierre', function (p) {
+      var lista = m.vuelta2 ? m.vuelta2.puntos : m.puntos, u = TT.pos.utm(p, m.zona.zona, m.zona.hemisferio);
+      var d = T.distancia(m.puntos[0], u);
+      if (d > Math.max(10, 3 * (p.precision || 0)) && !confirm('Este punto quedó a ' + TT.metros(d) + ' de la esquina 1. ¿Estás parado en la esquina 1?')) { render(); return; }
+      var r;
+      try { r = COGO.gps.corregirDeriva(lista.map(conHora), { e: u.e, n: u.n, t: p.hora || Date.now() }); }
+      catch (e) { TT.aviso(e.message, 5000); render(); return; }
+      if (!m.vuelta2) {
+        ponerCoordenadas(m.puntos, r.puntos);
+        m.cierre = { distancia: r.distancia, minutos: r.minutos };
+        unir(); return;
+      }
+      // segunda vuelta: corregida, se promedia con la primera
+      var v = COGO.gps.combinarVueltas(m.puntos.map(function (q) { return { e: q.e, n: q.n }; }), r.puntos);
+      var peor = v.peor;
+      m.puntos.forEach(function (q, i) { q.sigma = Math.max(v.sigmaPromedio, ((q.sigma || 0) + (lista[i].sigma || 0)) / 2 / Math.SQRT2); });
+      ponerCoordenadas(m.puntos, v.puntos);
+      m.vueltas = { promedio: v.promedioDif, maxima: v.maxima, peor: m.puntos[peor] ? m.puntos[peor].nombre : String(peor + 1), corrimiento: v.corrimiento.distancia, cierre: r.distancia };
+      m.vuelta2 = null;
+      unir();
+    });
+  }
+  /** Después del cierre: medir cada esquina otra vez, en el mismo orden. */
+  function otraVuelta() {
+    m.vuelta2 = { puntos: [] }; m.cerrada = false; m.abierta = false;
+    guardarActual(); render(); TT.croquis.encuadrar();
   }
   function agregar(p) {
     var u = TT.pos.utm(p, m.zona && m.zona.zona, m.zona && m.zona.hemisferio);
     if (!m.zona) m.zona = { zona: u.zona, hemisferio: u.hemisferio };
     if (!m.marco) m.marco = TT.pos.fuente === 'rtk' && window.RTK && window.RTK.marco() ? window.RTK.marco() : 'WGS84';
-    m.puntos.push({ e: u.e, n: u.n, z: p.alt, lat: p.lat, lon: p.lon, sigma: p.sigma, calidad: p.calidad, nombre: String(m.puntos.length + 1), hora: Date.now() });
+    m.puntos.push({ e: u.e, n: u.n, z: p.alt, lat: p.lat, lon: p.lon, sigma: p.sigma, calidad: p.calidad, nombre: String(m.puntos.length + 1), hora: p.hora || Date.now() });
     guardarActual(); render();
     if (m.puntos.length <= 2) TT.croquis.encuadrar();
   }
@@ -247,9 +357,16 @@
   function empezarCaminata(seguir) {
     if (!seguir) { m.puntos = []; }
     m.orden = null; m.cerrada = false; m.abierta = false;
+    var aceptada = null, precisiones = [];
     caminar = function (ev) {
       var p = ev.detail; if (!p) return;
       var u = TT.pos.utm(p, m.zona && m.zona.zona, m.zona && m.zona.hemisferio);
+      if (p.calidad === 'telefono') {
+        // sin saltos: ni precisión mucho peor que la de la caminata, ni "correr" a más de 4 m/s
+        var q = { e: u.e, n: u.n, t: p.hora || Date.now(), precision: p.precision };
+        if (!COGO.gps.aceptarCaminando(q, aceptada, precisiones)) return;
+        aceptada = q; precisiones.push(p.precision); if (precisiones.length > 60) precisiones.shift();
+      }
       var ult = m.puntos[m.puntos.length - 1];
       if (ult && T.distancia(ult, u) < pasoMetros(p)) { var f = TT.$('#m-falta'); if (f) f.textContent = faltaTexto(); return; }
       agregar(p);
@@ -272,13 +389,25 @@
   }
   /** Después de ver la superficie: seguir agregando puntos a la misma medición. */
   function continuar() {
-    m.cerrada = false; m.abierta = false; m.orden = null;
+    m.cerrada = false; m.abierta = false; m.orden = null; m.cierre = null; m.vueltas = null; m.vuelta2 = null;
     if (m.tipo === 'caminando') empezarCaminata(true); else { guardarActual(); render(); }
     TT.croquis.encuadrar();
   }
   function detenerCaminata() { if (caminar) document.removeEventListener('tt:posicion', caminar); caminar = null; }
   function terminarCaminata() {
     detenerCaminata();
+    // si terminó otra vez en el inicio: se corrige lo que el GPS se movió mientras caminaba (como el cierre)
+    var p = TT.pos.ultimo;
+    if (m.puntos.length >= 3 && p && p.calidad === 'telefono' && m.zona) {
+      var u = TT.pos.utm(p, m.zona.zona, m.zona.hemisferio), d = T.distancia(m.puntos[0], u);
+      if (d <= Math.max(10, 3 * (p.precision || 0)) && confirm('¿Terminaste otra vez en el punto de inicio?\n\nSi es así, se corrige lo que el GPS se movió mientras caminabas.')) {
+        try {
+          var r = COGO.gps.corregirDeriva(m.puntos.map(conHora), { e: u.e, n: u.n, t: p.hora || Date.now() });
+          ponerCoordenadas(m.puntos, r.puntos);
+          m.cierre = { distancia: r.distancia, minutos: r.minutos };
+        } catch (e) { /* sin cierre */ }
+      }
+    }
     if (m.puntos.length >= 3 && T.formaFigura(m.puntos)) { m.orden = null; m.cerrada = true; }
     else if (m.puntos.length) m.abierta = true;
     guardarActual(); render(); TT.croquis.encuadrar(false);

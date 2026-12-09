@@ -1,9 +1,9 @@
 // TopoTerreno: guarda la app en el teléfono para que funcione sin señal.
 // CACHE lleva la versión de js/datos/novedades.js (la prueba lo revisa). Todo archivo nuevo va en FILES.
-const CACHE = 'topoterreno-1.5.0';
+const CACHE = 'topoterreno-1.6.0';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
   './js/cogo/angulos.js', './js/cogo/utm.js', './js/cogo/rumbo-azimut.js', './js/cogo/nmea.js', './js/cogo/terreno.js', './js/cogo/cinta.js',
-  './js/cogo/unidades.js', './js/cogo/precision.js', './js/cogo/marcos.js', './js/cogo/brujula.js', './js/cogo/ajuste.js', './js/cogo/trazar.js', './js/cogo/regla.js',
+  './js/cogo/unidades.js', './js/cogo/precision.js', './js/cogo/gps.js', './js/cogo/marcos.js', './js/cogo/brujula.js', './js/cogo/ajuste.js', './js/cogo/trazar.js', './js/cogo/regla.js',
   './js/datos/zonas-utm.js', './js/datos/novedades.js', './js/lib/exportar.js', './js/lib/qr.js', './js/lib/formato-tt.js', './js/lib/pdf.js', './js/lib/reporte-fotos.js', './js/lib/ntrip.js', './js/lectores/dxf.js', './js/lectores/terreno.js',
   './js/ui/app.js', './js/ui/pro.js', './js/ui/permisos.js', './js/ui/internet.js', './js/ui/posicion.js', './js/ui/croquis.js', './js/ui/escaner.js', './js/ui/terreno.js', './js/ui/medir.js', './js/ui/trazar.js', './js/ui/fotos.js', './js/ui/rtk.js', './js/ui/regla.js', './js/ui/inicio.js',
   './fonts/barlow-condensed-600.woff2', './fonts/barlow-condensed-700.woff2', './fonts/ibm-plex-sans-variable.woff2',

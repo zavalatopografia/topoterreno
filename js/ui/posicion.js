@@ -1,7 +1,10 @@
 /*
  * TopoTerreno · posición y brújula (window.TT.pos)
  * De dónde sale la posición:
- *  - 'telefono': el GPS del teléfono (navigator.geolocation). Error de 3 a 5 m; internet no lo mejora.
+ *  - 'telefono': el GPS del teléfono (navigator.geolocation). Error de 3 a 5 m. Con internet se prepara más rápido
+ *    (el teléfono baja por internet los datos de los satélites en vez de esperarlos del cielo).
+ * Para afinarlo (js/cogo/gps.js): la precisión de Android es el radio del 68 % (σ = radio / 1.51); se lleva el
+ * historial para saber cuándo se estabilizó (estado()), y cada punto se promedia sin saltos y pesado por 1/σ².
  *  - 'rtk': un receptor RTK por Bluetooth (Pro). Lo alimenta js/ui/rtk.js con TT.pos.desdeRtk().
  *  - 'prueba': GPS simulado para probar en la PC (?prueba en la dirección). Se mueve con las flechas del panel o
  *    con Alt + clic en el croquis.
@@ -14,10 +17,15 @@
   var COGO = window.COGO;
   var fuente = TT.prueba ? 'prueba' : 'telefono';
   var ultimo = null, rumbo = null, vigia = null, errorGps = '';
+  var historial = [];   // {t, precision} de los últimos 4 min, para saber si el GPS ya se estabilizó
   var CLAVE_PRUEBA = 'topoterreno-prueba-pos';
 
   function avisar(p) {
     ultimo = p;
+    if (p && p.calidad === 'telefono') {
+      historial.push({ t: Date.now(), precision: p.precision });
+      while (historial.length && historial[0].t < Date.now() - 240000) historial.shift();
+    }
     document.dispatchEvent(new CustomEvent('tt:posicion', { detail: p }));
   }
 
@@ -27,9 +35,9 @@
     if (!navigator.geolocation) { errorGps = 'Este teléfono o navegador no da la ubicación.'; return; }
     vigia = navigator.geolocation.watchPosition(function (g) {
       errorGps = '';
-      // accuracy = radio con 95 % de confianza; el error por coordenada (σ) es ≈ radio / 2.45
+      // accuracy: Chrome pasa tal cual la de Android, que es el radio con 68 % de confianza → σ ≈ radio / 1.51
       avisar({ lat: g.coords.latitude, lon: g.coords.longitude, alt: g.coords.altitude, precision: g.coords.accuracy,
-        sigma: g.coords.accuracy / 2.45, calidad: 'telefono', fuente: 'telefono', hora: g.timestamp || Date.now() });
+        sigma: COGO.gps.sigmaDePrecision(g.coords.accuracy), calidad: 'telefono', fuente: 'telefono', hora: g.timestamp || Date.now() });
     }, function (e) {
       if (e.code === 1) faltaPermiso();
       errorGps = e.code === 1 ? 'Falta el permiso de ubicación.' :
@@ -87,7 +95,7 @@
   function guardarSim() { TT.guardar(CLAVE_PRUEBA, sim); }
   function emitirPrueba() {
     if (!sim || fuente !== 'prueba') return;
-    avisar({ lat: sim.lat, lon: sim.lon, alt: 500, precision: sim.rtk ? 0.02 : 4, sigma: sim.rtk ? 0.008 : 4 / 2.45,
+    avisar({ lat: sim.lat, lon: sim.lon, alt: 500, precision: sim.rtk ? 0.02 : 4, sigma: sim.rtk ? 0.008 : COGO.gps.sigmaDePrecision(4),
       calidad: sim.rtk ? 'rtk-fijo' : 'telefono', fuente: 'prueba', hora: Date.now() });
   }
   /** Mueve el GPS de prueba de (Este, Norte) metros. */
@@ -130,8 +138,19 @@
   function nombreFuente() { return fuente === 'rtk' ? 'Receptor RTK' : fuente === 'prueba' ? 'GPS de prueba' : 'GPS del teléfono'; }
 
   /**
+   * ¿Ya se estabilizó el GPS del teléfono? (como los equipos: ~1 min y que la precisión deje de mejorar).
+   * Con RTK no hace falta esperar aquí: el receptor dice si tiene RTK fijo.
+   */
+  function estado() {
+    if ((ultimo && ultimo.calidad !== 'telefono') || (!ultimo && fuente === 'rtk')) return { listo: true, motivo: 'listo', faltan: 0, progreso: 1 };
+    return COGO.gps.estabilidad(historial, Date.now());
+  }
+
+  /**
    * Toma un punto promediando unos segundos (como un colector). Con RTK solo acepta posiciones con RTK fijo.
-   * @returns {Promise<{lat, lon, alt, sigma, precision, calidad, cuantas}>}
+   * Con el teléfono: quita las posiciones repetidas y los saltos, y pesa cada una por 1/σ² (COGO.gps.promedio).
+   * La σ del punto se calcula con el modelo de Gauss-Markov (unos segundos casi no la bajan; minutos, algo).
+   * @returns {Promise<{lat, lon, alt, sigma, precision, calidad, cuantas, descartadas, dispersion, hora}>}
    */
   function tomar(opciones) {
     opciones = opciones || {};
@@ -151,12 +170,15 @@
         if (Date.now() < fin) return;
         clearInterval(t); document.removeEventListener('tt:posicion', oir);
         if (!lista.length) { falla(new Error(exigirFijo ? 'Esperando RTK fijo: el receptor todavía no tiene correcciones.' : (errorGps || 'Todavía no hay señal de GPS.'))); return; }
-        var lat = 0, lon = 0, alt = 0, na = 0;
-        lista.forEach(function (p) { lat += p.lat; lon += p.lon; if (Number.isFinite(p.alt)) { alt += p.alt; na++; } });
-        var ref = lista[lista.length - 1];
-        // al promediar n posiciones el error baja, pero las del teléfono están muy correlacionadas: no se presume mejora
-        ok({ lat: lat / lista.length, lon: lon / lista.length, alt: na ? alt / na : null, sigma: ref.sigma,
-          precision: ref.precision, calidad: ref.calidad, cuantas: lista.length });
+        var ref = lista[lista.length - 1], P = COGO.gps.plano(ref.lat, ref.lon);
+        var r = COGO.gps.promedio(lista.map(function (p) {
+          var m = P.aMetros(p.lat, p.lon);
+          return { e: m.e, n: m.n, z: p.alt, sigma: p.sigma > 0 ? p.sigma : 0.001, t: p.hora };
+        }));
+        var g = P.aGrados(r.e, r.n), tel = ref.calidad === 'telefono';
+        ok({ lat: g.lat, lon: g.lon, alt: r.z, sigma: tel ? COGO.gps.sigmaPromedio(r.sigma, segundos) : r.sigma,
+          precision: tel ? r.sigma * COGO.gps.K68 : ref.precision, calidad: ref.calidad, cuantas: r.usadas,
+          descartadas: r.descartadas, dispersion: r.dispersion, hora: r.t || Date.now() });
       }, 200);
     });
   }
@@ -174,7 +196,7 @@
     get fuente() { return fuente; }, get ultimo() { return ultimo; }, get rumbo() { return rumbo; }, get error() { return errorGps; },
     get simulada() { return sim; },
     iniciar: function () { if (fuente === 'telefono') iniciarTelefono(); },
-    utm: utm, textoPrecision: textoPrecision, nombreFuente: nombreFuente, tomar: tomar, cambiarFuente: cambiarFuente,
+    utm: utm, textoPrecision: textoPrecision, nombreFuente: nombreFuente, tomar: tomar, estado: estado, cambiarFuente: cambiarFuente,
     moverPrueba: moverPrueba, colocarPrueba: colocarPrueba,
     desdeRtk: function (p) { if (fuente === 'rtk') avisar(p); }
   };
