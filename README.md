@@ -8,6 +8,11 @@ Las medidas son aproximadas: no es un plano oficial. Para un plano legal, contra
 
 ## Novedades
 
+### 1.3.0 (2026-12-09)
+
+- Esquina por esquina: escoge cuánto tiempo quedarte en cada punto (5, 10, 15, 30 o 60 segundos). Más tiempo, más preciso.
+- Con Pro: cualquier tiempo por punto (Otro).
+
 ### 1.2.2 (2026-12-09)
 
 - Medir con la cámara: si el teléfono da la profundidad de la imagen, la compara con la superficie y usa la correcta.

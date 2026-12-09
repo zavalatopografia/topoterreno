@@ -12,6 +12,10 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   var LISTA = [
+    { version: '1.3.0', fecha: '2026-12-09', cambios: [
+      'Esquina por esquina: escoge cuánto tiempo quedarte en cada punto (5, 10, 15, 30 o 60 segundos). Más tiempo, más preciso.',
+      'Con Pro: cualquier tiempo por punto (Otro).'
+    ] },
     { version: '1.2.2', fecha: '2026-12-09', cambios: [
       'Medir con la cámara: si el teléfono da la profundidad de la imagen, la compara con la superficie y usa la correcta.',
       'Medir con la cámara: no deja poner puntos hasta que el teléfono reconoce bien el lugar, y avisa si estás a más de 5 m.'

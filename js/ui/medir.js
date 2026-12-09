@@ -14,7 +14,25 @@
 (function () {
   'use strict';
   var COGO = window.COGO, T = COGO.terreno;
-  var CLAVE = 'topoterreno-medir-actual', CLAVE_REG = 'topoterreno-mediciones';
+  var CLAVE = 'topoterreno-medir-actual', CLAVE_REG = 'topoterreno-mediciones', CLAVE_TIEMPO = 'topoterreno-tiempo-punto';
+  // Tiempo que se queda quieto en cada punto promediando el GPS. Gratis: estos; Pro: cualquiera ("Otro").
+  // Con el teléfono, 5 lecturas seguidas traen casi el mismo error: el promedio mejora de verdad de 30 s a 1–2 min.
+  var TIEMPOS = [5, 10, 15, 30, 60];
+  function tiempo() {
+    var t = TT.leer(CLAVE_TIEMPO, 5);
+    if (!Number.isFinite(t) || t < 1) t = 5;
+    if (TIEMPOS.indexOf(t) < 0 && !(window.Pro && Pro.activo())) t = 5;   // sin Pro vuelve a los de la lista
+    return t;
+  }
+  function textoTiempo(t) { return t < 60 ? t + ' s' : t % 60 ? Math.floor(t / 60) + ' min ' + (t % 60) + ' s' : (t / 60) + ' min'; }
+  function selectorTiempo() {
+    var t = tiempo(), otro = TIEMPOS.indexOf(t) < 0;
+    return '<div style="margin-top:10px"><div class="fila" style="justify-content:space-between"><small class="discreto">Tiempo en cada punto</small>' +
+      '<small class="discreto">Más tiempo, más preciso</small></div>' +
+      '<div class="pestanas" role="tablist" style="margin-top:4px">' + TIEMPOS.map(function (k) {
+        return '<button role="tab" data-tiempo="' + k + '" aria-selected="' + (k === t) + '" translate="no">' + textoTiempo(k) + '</button>';
+      }).join('') + '<button role="tab" data-tiempo="otro" aria-selected="' + otro + '">' + (otro ? '<span translate="no">' + textoTiempo(t) + '</span>' : 'Otro' + Pro.etiqueta()) + '</button></div></div>';
+  }
   var m = nueva('esquinas');
   var caminar = null;
 
@@ -102,6 +120,7 @@
           (n >= 3 ? '<span class="num" style="color:var(--res-strong);font-weight:600" translate="no">≈ ' + TT.miles(T.superficie(m.puntos), 1) + ' m²</span>' :
             n === 2 ? '<span class="num" translate="no">' + TT.metros(T.distancia(m.puntos[0], m.puntos[1])) + '</span>' : '') + '</div>' +
           '<p class="sub">' + (n ? 'Camina a la siguiente esquina y toca Tomar punto.' : 'Párate en la primera esquina y toca Tomar punto.') + '</p>' +
+          selectorTiempo() +
           '<div class="acciones">' +
           '<button class="btn" id="m-foto"><svg class="ico ch"><use href="#i-camara"/></svg>Foto</button>' +
           '<button class="btn principal" id="m-tomar"><svg class="ico ch"><use href="#i-mas"/></svg><span>Tomar punto</span></button></div>' +
@@ -132,6 +151,16 @@
     });
     function en(id, f) { var b = c.querySelector('#' + id); if (b) b.onclick = f; }
     en('m-tomar', tomarPunto);
+    c.querySelectorAll('[data-tiempo]').forEach(function (b) {
+      b.onclick = function () {
+        if (b.dataset.tiempo !== 'otro') { TT.guardar(CLAVE_TIEMPO, +b.dataset.tiempo); render(); return; }
+        if (!Pro.pedir('Escoger cualquier tiempo en cada punto')) return;
+        var v = prompt('¿Cuántos segundos en cada punto? (de 1 a 3600)', String(tiempo()));
+        var k = Math.round(parseFloat(String(v || '').replace(',', '.')));
+        if (Number.isFinite(k) && k >= 1 && k <= 3600) { TT.guardar(CLAVE_TIEMPO, k); render(); }
+        else if (v != null) TT.aviso('Escribe un número de 1 a 3600 segundos.');
+      };
+    });
     en('m-unir', unir);
     en('m-deshacer', function () { m.puntos.pop(); guardarActual(); render(); });
     en('m-borrar', function () { if (confirm('¿Borrar los puntos de esta medición?')) { m = nueva(m.tipo); guardarActual(); render(); } });
@@ -159,7 +188,8 @@
     var b = TT.$('#m-tomar span');
     tomando = true;
     if (b) b.textContent = 'Tomando…';
-    TT.pos.tomar({ alAvance: function (f) { if (b) b.textContent = 'Tomando… ' + Math.round(f * 100) + ' %'; } }).then(function (p) {
+    var seg = tiempo();
+    TT.pos.tomar({ segundos: seg, alAvance: function (f) { if (b) b.textContent = 'Quieto… ' + textoTiempo(Math.max(1, Math.ceil(seg * (1 - f)))); } }).then(function (p) {
       tomando = false;
       var ult = m.puntos[m.puntos.length - 1];
       if (ult) {
