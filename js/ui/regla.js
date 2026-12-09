@@ -7,6 +7,9 @@
  * Usa la realidad aumentada del navegador (WebXR con ARCore: Chrome en Android). Cada punto queda amarrado a un
  * "ancla" de ARCore para que no se mueva cuando el teléfono corrige su mapa. La mira se pega a las superficies (planos)
  * que reconoce ARCore. (Se probó pegarla también a los puntos sueltos que ve la cámara y medía de más: 50 cm → 68 cm.)
+ * Como el iPhone con LiDAR, pero sin láser: si el teléfono da la profundidad de la imagen (ARCore Depth), se compara
+ * con la superficie; si no coinciden (el plano se "alargó"), se usa la profundidad (COGO.regla.elegir).
+ * Como Apple, no deja poner puntos hasta que el teléfono reconoce bien el lugar, y avisa si estás muy lejos.
  * Las cuentas están en js/cogo/regla.js.
  * Gratis: 4 puntos por figura, 4 puntos al día y 12 a la semana (seguir desde un punto que ya está no cuenta).
  * Pro: sin límite. La imagen de la cámara no sale del teléfono.
@@ -17,7 +20,7 @@
   'use strict';
   var R = window.COGO.regla;
   var CLAVE_REGISTRO = 'topoterreno-regla-registro', CLAVE_VISTO = 'topoterreno-regla-aviso';
-  var LIMITE_FIGURA = 4, PEGAR_PX = 30;
+  var LIMITE_FIGURA = 4, PEGAR_PX = 30, LISTO_MS = 1200, LEJOS_M = 5;
   var s = null; // sesión en curso
 
   function pro() { return window.Pro && Pro.activo(); }
@@ -89,9 +92,10 @@
   function empezar() {
     var raiz = capa();
     var gl = document.createElement('canvas').getContext('webgl', { xrCompatible: true, alpha: true });
-    navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test', 'dom-overlay'], optionalFeatures: ['anchors'], domOverlay: { root: raiz } }).then(function (ses) {
+    navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test', 'dom-overlay'], optionalFeatures: ['anchors', 'depth-sensing'], domOverlay: { root: raiz },
+      depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] } }).then(function (ses) {
       s = { ses: ses, raiz: raiz, gl: gl, trazos: [], activo: null, historial: [], mira: null, hit: null, pegado: null,
-        ref: null, fuente: null, visto: false, perdido: false };
+        ref: null, fuente: null, visto: false, perdido: false, listoDesde: 0, porAnclar: [], distancia: null };
       s.lienzo = raiz.querySelector('canvas'); s.g = s.lienzo.getContext('2d');
       raiz.querySelector('[data-x]').onclick = function () { ses.end(); };
       raiz.querySelector('[data-mas]').onclick = poner;
@@ -126,12 +130,31 @@
       var ap = frame.getPose(q.ancla.anchorSpace, s.ref);
       if (ap) { var o = ap.transform.position; q.p = { x: o.x, y: o.y, z: o.z }; }
     });
+    // los puntos que salieron de la profundidad (sin superficie) se amarran aquí, porque el ancla se pide al cuadro
+    if (s.porAnclar.length && frame.createAnchor && window.XRRigidTransform) s.porAnclar.splice(0).forEach(function (q) {
+      try { frame.createAnchor(new XRRigidTransform(q.p), s.ref).then(function (a) { q.ancla = a; }, function () {}); } catch (e) { /* sin ancla */ }
+    });
+    var ahora = Date.now();
+    if (s.perdido) s.listoDesde = 0; else if (!s.listoDesde) s.listoDesde = ahora;
+    s.listo = !!s.listoDesde && ahora - s.listoDesde >= LISTO_MS;
     var hits = s.fuente && !s.perdido ? frame.getHitTestResults(s.fuente) : [];
+    var sup = null, prof = null;
     if (hits.length) {
       var m = hits[0].getPose(s.ref).transform.matrix;
-      s.mira = { p: { x: m[12], y: m[13], z: m[14] }, n: { x: m[4], y: m[5], z: m[6] } };
-      s.hit = hits[0]; s.visto = true;
+      sup = { p: { x: m[12], y: m[13], z: m[14] }, n: { x: m[4], y: m[5], z: m[6] } };
+    }
+    if (pose && !s.perdido && frame.getDepthInformation) {
+      try { var di = frame.getDepthInformation(pose.views[0]); if (di) prof = di.getDepthInMeters(0.5, 0.5); } catch (e) { /* sin profundidad */ }
+    }
+    var e = pose ? R.elegir(sup ? R.aCamara(pose.views[0].transform.inverse.matrix, sup.p) : null, prof) : { fuente: null };
+    if (e.fuente === 'plano') { s.mira = { p: sup.p, n: sup.n, fuente: 'plano' }; s.hit = hits[0]; }
+    else if (e.fuente === 'profundidad') {
+      var cm = pose.views[0].transform.matrix, pw = R.aMundo(cm, e.p);
+      var hacia = { x: cm[12] - pw.x, y: cm[13] - pw.y, z: cm[14] - pw.z }, l = Math.hypot(hacia.x, hacia.y, hacia.z) || 1;
+      s.mira = { p: pw, n: { x: hacia.x / l, y: hacia.y / l, z: hacia.z / l }, fuente: 'profundidad' }; s.hit = null;
     } else { s.mira = null; s.hit = null; }
+    s.distancia = e.p ? -e.p.z : null;
+    if (s.mira) s.visto = true;
     dibujar(pose);
   }
 
@@ -232,6 +255,8 @@
     g.fillStyle = mira ? '#fff' : 'rgba(255,255,255,.5)'; g.beginPath(); g.arc(W / 2, H / 2, 4, 0, 7); g.fill();
 
     msg.textContent = s.perdido ? 'Se perdió la imagen: mueve el teléfono despacio hacia donde estabas.' :
+      !s.listo ? 'Mueve el teléfono despacio unos segundos…' :
+      mira && s.distancia > LEJOS_M ? 'Acércate: a más de ' + LEJOS_M + ' m la medida pierde precisión.' :
       !mira ? (s.visto ? 'Apunta a una superficie.' : 'Mueve el teléfono despacio para reconocer el piso o la pared.') :
       s.pegado && s.pegado.extremo === 'cerrar' ? 'Toca + para cerrar la figura.' :
       s.pegado ? 'Toca + para seguir desde este punto.' :
@@ -252,6 +277,7 @@
     var q = { p: s.mira.p, ancla: null, t: null };
     if (!pro()) { q.t = Date.now(); TT.guardar(CLAVE_REGISTRO, registro().concat([q.t])); }
     if (s.hit && s.hit.createAnchor) s.hit.createAnchor().then(function (a) { q.ancla = a; }, function () {});
+    else s.porAnclar.push(q);
     return q;
   }
   function devolver(q) { if (q && q.t) TT.guardar(CLAVE_REGISTRO, registro().filter(function (x) { return x !== q.t; })); if (q && q.ancla && q.ancla.delete) q.ancla.delete(); }
@@ -259,6 +285,7 @@
   function poner() {
     if (!s) return;
     if (s.perdido || !s.mira) { TT.aviso('Todavía no encuentro la superficie: mueve el teléfono despacio.'); return; }
+    if (!s.listo) { TT.aviso('Espera un momento: el teléfono todavía está reconociendo el lugar.'); return; }
     var pg = s.pegado, q;
     if (s.activo == null) {
       if (pg) {   // seguir desde un punto que ya está: no cuenta como punto nuevo

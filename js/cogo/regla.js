@@ -8,6 +8,8 @@
  *   recortar(Va, Vb, cerca)         una línea que pasa por detrás del teléfono se corta en el plano de enfrente
  *   circulo(centro, normal, r, n)   puntos de un círculo sobre una superficie (la mira)
  *   cupo(registro, ahora, límites)  cuántos puntos gratis quedan hoy y en la semana
+ *   elegir(plano, prof, tol)        qué punto usar: el de la superficie o el de la profundidad de la cámara
+ *   aMundo(pose, c)                 punto de la cámara → mundo (pose = la matriz de la cámara)
  */
 (function (raiz, fabrica) {
   var modulo = fabrica();
@@ -111,6 +113,31 @@
     return { hoy: hoy, semana: semana, quedan: Math.max(0, Math.min(limites.dia - hoy, limites.semana - semana)) };
   }
 
+  /** Punto en coordenadas de la cámara → mundo; pose = matriz de la cámara (la inversa de V). */
+  function aMundo(pose, c) { return aCamara(pose, c); }
+
+  /**
+   * Como el iPhone con LiDAR, pero con la profundidad que calcula la cámara (ARCore): se compara el punto de la
+   * superficie (un plano que el teléfono reconoce, y que a veces "alarga" más allá de lo que ve) con la profundidad
+   * medida en el centro de la imagen.
+   * @param {{x,y,z}|null} plano  el punto de la superficie en coordenadas de la cámara (se ve hacia −z)
+   * @param {number|null} prof  la profundidad en el centro, en metros (0 o null = no hay)
+   * @param {number} [tol=0.15]  diferencia relativa aceptada
+   * @returns {{fuente: 'plano'|'profundidad'|null, p: {x,y,z}|null, diferencia: number|null}}
+   *   Si están de acuerdo, el de la superficie (es más estable); si no, el de la profundidad; si solo hay uno, ese.
+   */
+  function elegir(plano, prof, tol) {
+    tol = tol == null ? 0.15 : tol;
+    var hayP = Number.isFinite(prof) && prof > 0.05;
+    var hayS = plano && valido(plano) && plano.z < -0.05;
+    var porProf = hayP ? { x: 0, y: 0, z: -prof } : null;
+    if (!hayS && !hayP) return { fuente: null, p: null, diferencia: null };
+    if (!hayS) return { fuente: 'profundidad', p: porProf, diferencia: null };
+    if (!hayP) return { fuente: 'plano', p: plano, diferencia: null };
+    var dif = (-plano.z - prof) / prof;
+    return Math.abs(dif) <= tol ? { fuente: 'plano', p: plano, diferencia: dif } : { fuente: 'profundidad', p: porProf, diferencia: dif };
+  }
+
   return { distancia: distancia, superficie: superficie, proyectar: proyectar, aCamara: aCamara, aPantalla: aPantalla,
-    recortar: recortar, circulo: circulo, cupo: cupo };
+    recortar: recortar, circulo: circulo, cupo: cupo, elegir: elegir, aMundo: aMundo };
 });

@@ -1,6 +1,6 @@
 // TopoTerreno: guarda la app en el teléfono para que funcione sin señal.
 // CACHE lleva la versión de js/datos/novedades.js (la prueba lo revisa). Todo archivo nuevo va en FILES.
-const CACHE = 'topoterreno-1.2.1';
+const CACHE = 'topoterreno-1.2.2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png',
   './js/cogo/angulos.js', './js/cogo/utm.js', './js/cogo/rumbo-azimut.js', './js/cogo/nmea.js', './js/cogo/terreno.js', './js/cogo/cinta.js',
   './js/cogo/unidades.js', './js/cogo/precision.js', './js/cogo/marcos.js', './js/cogo/brujula.js', './js/cogo/ajuste.js', './js/cogo/trazar.js', './js/cogo/regla.js',

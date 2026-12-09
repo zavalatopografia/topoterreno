@@ -8,6 +8,11 @@ Las medidas son aproximadas: no es un plano oficial. Para un plano legal, contra
 
 ## Novedades
 
+### 1.2.2 (2026-12-09)
+
+- Medir con la cámara: si el teléfono da la profundidad de la imagen, la compara con la superficie y usa la correcta.
+- Medir con la cámara: no deja poner puntos hasta que el teléfono reconoce bien el lugar, y avisa si estás a más de 5 m.
+
 ### 1.2.1 (2026-12-09)
 
 - Medir con la cámara: la mira vuelve a pegarse solo a superficies; así medía bien las distancias cortas.
