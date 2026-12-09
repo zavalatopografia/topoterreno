@@ -109,11 +109,47 @@
   function textoPreparando(est) {
     return est.motivo === 'sin-senal' ? 'Buscando GPS…' : est.motivo === 'mejorando' ? 'El GPS sigue mejorando…' : 'Preparando GPS… ' + est.faltan + ' s';
   }
-  var estabaListo = null;
+  var estabaListo = null, relojEspera = null;
+  var RADIO = 52, LARGO = 2 * Math.PI * RADIO;
+  /** ¿Hay que esperar al GPS? Solo midiendo con el GPS del teléfono, antes de terminar (para ver resultados no se espera). */
+  function hayQueEsperar(est) {
+    return TT.modoActual === 'medir' && m.tipo !== 'cinta' && !m.cerrada && !m.abierta && !m.armando && !caminar && !tomando && !est.listo;
+  }
+  /** Pantalla difuminada con un círculo que se va acabando mientras el GPS se estabiliza. Solo deja salir (Medir ←). */
+  function capaEspera(est) {
+    var mapa = TT.$('#p-mapa'), capa = TT.$('#espera-gps');
+    if (!hayQueEsperar(est)) {
+      if (capa) capa.remove();
+      if (mapa) mapa.classList.remove('esperando');
+      if (relojEspera) { clearInterval(relojEspera); relojEspera = null; }
+      return;
+    }
+    if (!capa) {
+      capa = document.createElement('div'); capa.id = 'espera-gps'; capa.className = 'espera-gps';
+      capa.setAttribute('role', 'status');
+      capa.innerHTML = '<div class="tarjeta"><svg viewBox="0 0 132 132" aria-hidden="true"><circle class="fondo" cx="66" cy="66" r="' + RADIO + '"/>' +
+        '<circle class="avance" cx="66" cy="66" r="' + RADIO + '" stroke-dasharray="' + LARGO + '" stroke-dashoffset="0"/>' +
+        '<text class="seg" x="66" y="72" text-anchor="middle" translate="no">60</text><text class="uni" x="66" y="92" text-anchor="middle">segundos</text></svg>' +
+        '<h2>Preparando el GPS</h2><p class="txt"></p><p>Como los equipos de topografía, el GPS necesita alrededor de un minuto para estabilizarse. Con internet se prepara más rápido.</p></div>';
+      // nada de la medición se puede tocar mientras tanto
+      ['pointerdown', 'click', 'touchstart', 'wheel'].forEach(function (t) { capa.addEventListener(t, function (ev) { ev.stopPropagation(); if (t !== 'touchstart') ev.preventDefault(); }, { passive: false }); });
+      mapa.appendChild(capa); mapa.classList.add('esperando');
+    }
+    if (!relojEspera) relojEspera = setInterval(function () { capaEspera(TT.pos.estado()); }, 250);
+    var falta = est.motivo === 'esperando' ? 1 - est.progreso : est.motivo === 'mejorando' ? 0.15 : 1;
+    capa.style.setProperty('--falta', Math.max(0.1, falta).toFixed(3));
+    capa.querySelector('.avance').setAttribute('stroke-dashoffset', String(LARGO * (1 - Math.max(0, Math.min(1, falta)))));
+    capa.querySelector('.seg').textContent = est.motivo === 'esperando' ? String(est.faltan) : est.motivo === 'mejorando' ? '…' : '—';
+    capa.querySelector('.uni').textContent = est.motivo === 'esperando' ? 'segundos' : '';
+    capa.querySelector('.txt').textContent = est.motivo === 'sin-senal' ? 'Buscando señal del GPS… Sal a donde se vea el cielo.' :
+      est.motivo === 'mejorando' ? 'Ya casi: el GPS sigue mejorando.' : 'No hace falta quedarse quieto: ve caminando a la primera esquina, donde se vea el cielo.';
+  }
   /** Habilita "Tomar punto", "Cerrar en la esquina 1" y "Empezar" cuando el GPS ya se estabilizó. */
   function actualizarPreparando() {
     if (tomando) return;
-    var est = TT.pos.estado(), botones = ['#m-tomar', '#m-cierre', '#m-empezar'].map(function (q) { return TT.$(q); }).filter(Boolean);
+    var est = TT.pos.estado();
+    capaEspera(est);
+    var botones = ['#m-tomar', '#m-cierre', '#m-empezar'].map(function (q) { return TT.$(q); }).filter(Boolean);
     if (!botones.length) return;
     botones.forEach(function (b) {
       b.disabled = !est.listo;
@@ -255,8 +291,22 @@
       tomando = false; alListo(p);
     }, function (e) { tomando = false; if (b) b.textContent = antes; TT.aviso(e.message, 5000); });
   }
+  /**
+   * ¿El GPS se movió mucho mientras se tomaba el punto? (con el teléfono quieto, sus lecturas casi no se mueven).
+   * Pasa con rebotes de la señal en bardas o edificios, o cuando el teléfono se pasa a Wi-Fi o antenas.
+   * Si se movió, pregunta si se repite el punto. Regresa true si hay que repetirlo.
+   */
+  function repetirInestable(p) {
+    if (p.calidad !== 'telefono') return false;
+    var saltos = p.descartadas > 0 && p.descartadas * 2 >= (p.cuantas || 0);
+    if (!(p.dispersion > 3) && !saltos) return false;
+    return confirm('Este punto salió inestable: mientras medías, el GPS ' + (p.dispersion > 3 ? 'se movió unos ' + TT.metros(p.dispersion) : 'dio saltos') +
+      ' (con el teléfono quieto casi no se mueve). Suele pasar por rebotes de la señal en bardas o edificios.\n\n' +
+      '¿Lo tomo otra vez? (Aceptar: repetirlo. Cancelar: quedarme con este.)');
+  }
   function tomarPunto() {
     medirAhora('#m-tomar', function (p) {
+      if (repetirInestable(p)) { render(); setTimeout(tomarPunto, 50); return; }
       if (m.vuelta2) { agregarVuelta2(p); return; }
       var ult = m.puntos[m.puntos.length - 1];
       if (ult) {
@@ -509,6 +559,6 @@
       render();
       TT.croquis.encuadrar();
     },
-    salir: function () { detenerCaminata(); TT.croquis.alTocar = null; TT.croquis.sinYo = false; TT.croquis.capas.medicion = null; }
+    salir: function () { capaEspera({ listo: true }); detenerCaminata(); TT.croquis.alTocar = null; TT.croquis.sinYo = false; TT.croquis.capas.medicion = null; }
   });
 })();

@@ -156,6 +156,20 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--accent-soft);bor
 /* Ventanas (sheet en el teléfono) */
 dialog{border:0;padding:0;background:transparent;max-width:none;max-height:none;width:100%;height:100%;margin:0}
 dialog::backdrop{background:var(--velo);backdrop-filter:blur(6px)}
+/* Espera del GPS en Medir: todo difuminado y un círculo que se va acabando; solo se puede salir */
+.espera-gps{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  padding:24px;text-align:center;background:rgba(52,42,28,calc(.26 * var(--falta,1)));backdrop-filter:blur(calc(8px * var(--falta,1)));
+  -webkit-backdrop-filter:blur(calc(8px * var(--falta,1)));transition:background .3s,backdrop-filter .3s}
+.espera-gps .tarjeta{background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sombra-alta);padding:18px 18px 16px;max-width:320px}
+.espera-gps svg{width:132px;height:132px;display:block;margin:0 auto}
+.espera-gps .fondo{stroke:var(--sunk);fill:none;stroke-width:9}
+.espera-gps .avance{stroke:var(--accent);fill:none;stroke-width:9;stroke-linecap:round;transform:rotate(-90deg);transform-origin:50% 50%;transition:stroke-dashoffset .3s linear}
+.espera-gps .seg{font-size:30px;font-weight:600;fill:var(--ink);font-family:var(--mono,inherit)}
+.espera-gps .uni{font-size:12px;fill:var(--muted)}
+.espera-gps h2{font-size:19px;margin:8px 0 0}
+.espera-gps p{font-size:14px;color:var(--muted);margin:4px 0 0}
+#p-mapa.esperando .mapa-arriba{z-index:41}
+#p-mapa.esperando .mapa-arriba .grupo{visibility:hidden}
 dialog .caja{position:absolute;left:0;right:0;bottom:0;max-height:92%;overflow:auto;background:var(--surface);border-radius:18px 18px 0 0;
   padding:16px 16px calc(18px + env(safe-area-inset-bottom,0px));box-shadow:var(--sombra-alta)}
 @media (min-width:640px){dialog .caja{left:50%;right:auto;bottom:auto;top:50%;transform:translate(-50%,-50%);width:min(520px,94vw);border-radius:18px}}

@@ -12,6 +12,10 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   var LISTA = [
+    { version: '1.7.0', fecha: '2026-12-09', cambios: [
+      'Medir: mientras el GPS se prepara, la pantalla se difumina y un círculo cuenta el minuto que falta. Mientras tanto solo puedes salir.',
+      'Medir: si el GPS se movió mucho mientras tomabas un punto (por rebotes en bardas o edificios), te avisa y te deja repetirlo ahí mismo.'
+    ] },
     { version: '1.6.0', fecha: '2026-12-09', cambios: [
       'Medir con el GPS del teléfono: antes de medir espera a que el GPS se estabilice (alrededor de un minuto, como los equipos de topografía). Con internet se prepara más rápido.',
       'Medir con el GPS del teléfono: cada punto se promedia sin los saltos del GPS (cuando se pasa a Wi-Fi o a antenas) y dando más peso a las lecturas más precisas.',

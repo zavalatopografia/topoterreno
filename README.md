@@ -8,6 +8,11 @@ Las medidas son aproximadas: no es un plano oficial. Para un plano legal, contra
 
 ## Novedades
 
+### 1.7.0 (2026-12-09)
+
+- Medir: mientras el GPS se prepara, la pantalla se difumina y un círculo cuenta el minuto que falta. Mientras tanto solo puedes salir.
+- Medir: si el GPS se movió mucho mientras tomabas un punto (por rebotes en bardas o edificios), te avisa y te deja repetirlo ahí mismo.
+
 ### 1.6.0 (2026-12-09)
 
 - Medir con el GPS del teléfono: antes de medir espera a que el GPS se estabilice (alrededor de un minuto, como los equipos de topografía). Con internet se prepara más rápido.
