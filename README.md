@@ -8,6 +8,10 @@ Las medidas son aproximadas: no es un plano oficial. Para un plano legal, contra
 
 ## Novedades
 
+### 1.1.1 (2026-12-09)
+
+- TopoTerreno Pro se puede activar con una clave (menú → TopoTerreno Pro → Tengo una clave).
+
 ### 1.1.0 (2026-12-09)
 
 - Medir con la cámara: como una regla, pones un punto y otro y te da la distancia; si cierras la figura, la superficie. Funciona en Android con Chrome.
