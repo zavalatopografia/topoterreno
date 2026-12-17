@@ -84,7 +84,7 @@
   var modos = {}, modoActual = null, pantallaActual = 'inicio';
   function modo(id, def) { modos[id] = def; }
   function mostrar(p) {
-    ['inicio', 'mapa', 'fotos'].forEach(function (n) { $('#p-' + n).hidden = n !== p; });
+    ['inicio', 'mapa', 'fotos', 'exportar'].forEach(function (n) { $('#p-' + n).hidden = n !== p; });
     pantallaActual = p;
     document.dispatchEvent(new CustomEvent('tt:pantalla', { detail: p }));
   }

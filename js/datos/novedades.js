@@ -12,6 +12,10 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   var LISTA = [
+    { version: '2.2.1', fecha: '2026-12-17', cambios: [
+      'Arreglado: Medir con la cámara volvió a abrir. En la 2.2.0, en algunos teléfonos decía "No se pudo abrir la cámara para medir".',
+      'Exportar ya no muestra el mapa: tiene su propia pantalla, como el inicio, con tu archivo arriba (con su dibujo) y los formatos en tarjetas.'
+    ] },
     { version: '2.2.0', fecha: '2026-12-17', cambios: [
       'Exportar ahora es para pasar un archivo a otro formato: al entrar eliges el archivo y tocas el formato que quieres.',
       'Ya no aparece el formato que ya tiene tu archivo, ni los de mapas cuando el archivo no tiene ubicación.',

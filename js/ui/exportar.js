@@ -86,17 +86,17 @@
   // de: el formato de origen que es este mismo (no aparece al convertir ese archivo). geo: va en latitud y longitud.
   var FORMATOS = [
     { id: 'pdf', grupo: 'Para ver o imprimir', nombre: 'Reporte en PDF', desc: 'Dibujo con medidas, superficie, rumbos y coordenadas', ext: 'pdf', mime: 'application/pdf', ico: 'reporte' },
-    { id: 'pnezd', grupo: 'Para programas de topografía', nombre: 'Civil 3D (PNEZD)', desc: 'Puntos para importar en Civil 3D: Punto, Norte, Este, Elevación, Descripción', ext: 'csv', mime: 'text/csv', sufijo: '-PNEZD' },
+    { id: 'pnezd', marca: 'C3D', grupo: 'Para programas de topografía', nombre: 'Civil 3D (PNEZD)', desc: 'Puntos para importar en Civil 3D: Punto, Norte, Este, Elevación, Descripción', ext: 'csv', mime: 'text/csv', sufijo: '-PNEZD' },
     { id: 'csv', grupo: 'Para programas de topografía', nombre: 'CSV', desc: 'Puntos con encabezados, para Excel y TopoPuntos', ext: 'csv', mime: 'text/csv', de: 'CSV' },
     { id: 'dxf', grupo: 'Para programas de topografía', nombre: 'DXF', desc: 'Dibujo para AutoCAD y Civil 3D', ext: 'dxf', mime: 'application/dxf', de: 'DXF' },
-    { id: 'landxml', grupo: 'Para programas de topografía', nombre: 'LandXML', desc: 'Para Civil 3D, Carlson y otros', ext: 'xml', mime: 'application/xml', de: 'LandXML' },
+    { id: 'landxml', marca: 'XML', grupo: 'Para programas de topografía', nombre: 'LandXML', desc: 'Para Civil 3D, Carlson y otros', ext: 'xml', mime: 'application/xml', de: 'LandXML' },
     { id: 'kml', grupo: 'Para mapas', nombre: 'KML', desc: 'Para ver el terreno en Google Earth', ext: 'kml', mime: 'application/vnd.google-earth.kml+xml', geo: true, ico: 'pin', de: 'KML' },
     { id: 'kmz', grupo: 'Para mapas', nombre: 'KMZ con fotos', desc: 'Google Earth con el terreno y las fotos que tomaste ahí', ext: 'kmz', mime: 'application/vnd.google-earth.kmz', geo: true, ico: 'pin', de: 'KMZ' },
     { id: 'gpx', grupo: 'Para mapas', nombre: 'GPX', desc: 'Para llegar a las esquinas con un GPS de mano o apps de mapas', ext: 'gpx', mime: 'application/gpx+xml', geo: true, ico: 'pin', de: 'GPX' },
-    { id: 'shp', grupo: 'Para mapas', nombre: 'Shapefile', desc: 'Para QGIS, ArcGIS y catastro (en .zip)', ext: 'zip', mime: 'application/zip', ico: 'pin', de: 'Shapefile', sufijo: '-shapefile' },
-    { id: 'geojson', grupo: 'Para mapas', nombre: 'GeoJSON', desc: 'Para QGIS y mapas web', ext: 'geojson', mime: 'application/geo+json', geo: true, ico: 'pin', de: 'GeoJSON' },
-    { id: 'csvgeo', grupo: 'Para mapas', nombre: 'CSV con latitud y longitud', desc: 'Para Google My Maps y Excel', ext: 'csv', mime: 'text/csv', geo: true, ico: 'pin', sufijo: '-latlon' },
-    { id: 'json', grupo: 'Para TopoTerreno', nombre: 'Respaldo de TopoTerreno', desc: 'Para abrirlo en otro teléfono con TopoTerreno', ext: 'json', mime: 'application/json', de: 'TopoTerreno' }
+    { id: 'shp', marca: 'SHP', grupo: 'Para mapas', nombre: 'Shapefile', desc: 'Para QGIS, ArcGIS y catastro (en .zip)', ext: 'zip', mime: 'application/zip', ico: 'pin', de: 'Shapefile', sufijo: '-shapefile' },
+    { id: 'geojson', marca: 'GEOJSON', grupo: 'Para mapas', nombre: 'GeoJSON', desc: 'Para QGIS y mapas web', ext: 'geojson', mime: 'application/geo+json', geo: true, ico: 'pin', de: 'GeoJSON' },
+    { id: 'csvgeo', marca: 'CSV', grupo: 'Para mapas', nombre: 'CSV con latitud y longitud', desc: 'Para Google My Maps y Excel', ext: 'csv', mime: 'text/csv', geo: true, ico: 'pin', sufijo: '-latlon' },
+    { id: 'json', marca: 'JSON', grupo: 'Para TopoTerreno', nombre: 'Respaldo de TopoTerreno', desc: 'Para abrirlo en otro teléfono con TopoTerreno', ext: 'json', mime: 'application/json', de: 'TopoTerreno' }
   ];
   /** "15N", "19 S" → {zona, hemisferio}; letras de banda MGRS (15Q) no: la S sería ambigua. */
   function leerZona(t) {
@@ -108,32 +108,42 @@
   var d = { paso: 'archivo', fuente: null, zona: '' };
   function guardar() { TT.guardar(CLAVE, { zona: d.zona }); }   // solo la zona escrita; el archivo no se guarda
 
-  function pintar() {
-    var c = TT.croquis, f = d.fuente;
-    c.capas.reparto = null;
-    c.zona = f && f.zona ? f.zona : null;
-    c.sinYo = true;
-    c.capas.terreno = f && f.vertices.length >= 3 && f.cerrada !== false ? { vertices: f.vertices } : null;
-    c.redibujar();
+  // ---------- la pantalla (propia, como el inicio: sin mapa) ----------
+  var LEE = ['KML', 'KMZ', 'GPX', 'GeoJSON', 'Shapefile', 'CSV', 'TXT', 'DXF', 'LandXML'];
+  /** Dibujo chico de la figura: dice de un vistazo qué archivo es. */
+  function miniatura(v, cerrada) {
+    if (!v || v.length < 2) return '<svg class="ex-mini" viewBox="0 0 48 48" aria-hidden="true"><use href="#i-archivo"/></svg>';
+    var mine = Infinity, maxe = -Infinity, minn = Infinity, maxn = -Infinity;
+    v.forEach(function (p) { mine = Math.min(mine, p.e); maxe = Math.max(maxe, p.e); minn = Math.min(minn, p.n); maxn = Math.max(maxn, p.n); });
+    var lado = Math.max(maxe - mine, maxn - minn) || 1, k = 40 / lado, ox = 24 - (maxe - mine) * k / 2, oy = 24 - (maxn - minn) * k / 2;
+    var pts = v.map(function (p) { return (ox + (p.e - mine) * k).toFixed(2) + ',' + (oy + (maxn - p.n) * k).toFixed(2); });
+    var cerrar = cerrada !== false && v.length >= 3;
+    return '<svg class="ex-mini" viewBox="0 0 48 48" aria-hidden="true">' +
+      (cerrar ? '<polygon points="' + pts.join(' ') + '"/>' : '<polyline points="' + pts.join(' ') + '"/>') +
+      pts.slice(0, 60).map(function (q) { var c = q.split(','); return '<circle cx="' + c[0] + '" cy="' + c[1] + '" r="1.6"/>'; }).join('') + '</svg>';
   }
-  function cab(titulo, atras) {
-    return '<div class="fila">' + (atras ? '<button class="icono-btn" id="ex-atras" aria-label="Atrás"><svg class="ico"><use href="#i-atras"/></svg></button>' : '') +
-      '<h2 class="crece">' + titulo + '</h2></div>';
+  function cab() {
+    var atras = d.desde === 'medir' ? 'Medir' : 'Inicio';
+    return '<div class="inicio-cab"><button class="chip" id="ex-atras"><svg class="ico ch"><use href="#i-atras"/></svg><span>' + atras + '</span></button></div>' +
+      '<h1 class="titulo-app" style="font-size:26px">Exportar</h1>';
   }
   function render() {
-    conectar(TT.hoja(d.paso === 'formato' && d.fuente ? hojaFormato() : hojaArchivo()));
-    pintar();
+    var c = TT.$('#exportar-contenido');
+    c.innerHTML = cab() + (d.paso === 'formato' && d.fuente ? hojaFormato() : hojaArchivo());
+    conectar(c);
   }
   function hojaArchivo() {
-    return cab('Pasar un archivo a otro formato') +
-      '<button class="btn principal ancho" id="ex-archivo"><svg class="ico ch"><use href="#i-archivo"/></svg>Elegir archivo</button>' +
-      '<p class="discreto">KML, KMZ, GPX, GeoJSON, Shapefile, CSV o TXT, DXF, LandXML o un respaldo de TopoTerreno.</p>';
+    return '<p class="sub">Pasa un archivo a otro formato.</p>' +
+      '<button class="ex-elegir" id="ex-archivo"><svg class="ico"><use href="#i-exportar"/></svg><b>Elegir archivo</b>' +
+      '<span class="ex-formatos" translate="no">' + LEE.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</span></button>';
   }
   function hojaFormato() {
     var f = d.fuente, z = zonaFuente();
-    var h = cab('¿A qué formato?', true) +
-      '<p class="sub" translate="no"><b>' + TT.esc(f.archivo || f.nombre) + '</b>' + (f.formato ? ' · ' + TT.esc(f.formato) : '') + ' · ' + f.vertices.length + ' puntos' +
-      (f.cerrada && f.vertices.length >= 3 ? ' · ' + TT.miles(T.superficie(f.vertices), 2) + ' m²' : '') + (f.zona ? ' · UTM ' + f.zona.zona + f.zona.hemisferio : '') + '</p>';
+    var datos = [f.formato, f.vertices.length + ' puntos', f.cerrada !== false && f.vertices.length >= 3 ? TT.miles(T.superficie(f.vertices), 2) + ' m²' : '',
+      f.zona ? 'UTM ' + f.zona.zona + f.zona.hemisferio : ''].filter(Boolean).join(' · ');
+    var h = '<div class="ex-archivo">' + miniatura(f.vertices, f.cerrada) +
+      '<span class="crece"><b translate="no">' + TT.esc(f.archivo || f.nombre) + '</b><small translate="no">' + TT.esc(datos) + '</small></span>' +
+      (d.desde === 'medir' ? '' : '<button class="chip" id="ex-otro">Cambiar</button>') + '</div>';
     if (f.orden) h += '<div class="chips" role="group" aria-label="Orden de las columnas"><span class="discreto" style="align-self:center">Columnas:</span>' +
       '<button aria-pressed="' + (f.orden === 'PNEZD') + '" data-orden="PNEZD">Punto, Norte, Este</button>' +
       '<button aria-pressed="' + (f.orden === 'PENZD') + '" data-orden="PENZD">Punto, Este, Norte</button></div>';
@@ -144,12 +154,13 @@
       if (x.de && x.de === f.formato) return;                 // su mismo formato
       if (x.geo && f.local) return;                          // medido con cinta: no tiene ubicación en el mapa
       if (x.geo && !z) { faltaZona = true; return; }         // aparece al escribir la zona
-      if (x.grupo !== grupo) { h += (grupo ? '</div>' : '') + '<p class="grupo-trabajos">' + x.grupo + '</p><div class="menu-lista">'; grupo = x.grupo; }
-      h += '<button data-formato="' + x.id + '"><svg class="ico"><use href="#i-' + (x.ico || 'archivo') + '"/></svg><span><b>' + x.nombre + '</b><br><small class="discreto">' + TT.esc(x.desc) + '</small></span></button>';
+      if (x.grupo !== grupo) { h += (grupo ? '</div>' : '') + '<p class="grupo-trabajos">' + x.grupo + '</p><div class="opciones">'; grupo = x.grupo; }
+      h += '<button class="opcion" data-formato="' + x.id + '"><span class="ex-ext" translate="no">' + (x.marca || x.ext.toUpperCase()) + '</span>' +
+        '<span><b>' + x.nombre + '</b><small>' + TT.esc(x.desc) + '</small></span></button>';
     });
     h += '</div>';
-    if (faltaZona) h += '<p class="discreto">Escribe la zona UTM y aparecen KML, KMZ, GPX, GeoJSON y CSV con latitud y longitud.</p>';
-    if (f.local) h += '<p class="discreto">Medido con cinta: no tiene ubicación en el mapa.</p>';
+    if (faltaZona) h += '<p class="discreto" style="margin-top:12px">Escribe la zona UTM y aparecen KML, KMZ, GPX, GeoJSON y CSV con latitud y longitud.</p>';
+    if (f.local) h += '<p class="discreto" style="margin-top:12px">Medido con cinta: no tiene ubicación en el mapa.</p>';
     return h;
   }
   function zonaFuente() {
@@ -161,8 +172,12 @@
 
   function conectar(c) {
     function en(sel, f) { var b = c.querySelector(sel); if (b) b.onclick = f; }
-    en('#ex-atras', atras);
+    en('#ex-atras', function () {
+      if (d.desde === 'medir') { atras(); return; }
+      d.paso = 'archivo'; d.fuente = null; TT.volver();
+    });
     en('#ex-archivo', elegir);
+    en('#ex-otro', elegir);
     var z = c.querySelector('#ex-zona');
     if (z) z.oninput = function () {
       var antes = !!zonaFuente();
@@ -175,10 +190,7 @@
     c.querySelectorAll('[data-formato]').forEach(function (b) { b.onclick = function () { exportar(b.dataset.formato); }; });
   }
   function elegir() { abrirTerreno(usar, 1, null, { sinPreguntar: true }); }
-  function usar(f) {
-    d.fuente = f; d.paso = 'formato';
-    TT.croquis.reiniciar(); render(); TT.croquis.encuadrar(false);
-  }
+  function usar(f) { d.fuente = f; d.paso = 'formato'; render(); window.scrollTo(0, 0); }
   /** Atrás dentro de Exportar: del formato al archivo (o a Medir, si de ahí vino). false = salir de Exportar. */
   function atras() {
     if (d.paso !== 'formato') return false;
@@ -265,15 +277,15 @@
   window.Exportar = { con: function (fuente) { d = { paso: 'formato', fuente: fuente, zona: (TT.leer(CLAVE, {}) || {}).zona || '', desde: 'medir' }; TT.ir('exportar', { conFuente: true }); } };
 
   TT.modo('exportar', {
-    titulo: 'Exportar',
+    pantalla: 'exportar',
     entrar: function (op) {
       if (!op || !op.conFuente) {   // desde el inicio: siempre empieza en elegir el archivo, y se abre el selector ya
         d = { paso: 'archivo', fuente: null, zona: (TT.leer(CLAVE, {}) || {}).zona || '' };
         elegir();
       }
-      TT.croquis.reiniciar(); render(); TT.croquis.encuadrar(false);
+      render(); window.scrollTo(0, 0);
     },
     alVolver: function () { return !atras(); },
-    salir: function () { var c = TT.croquis; c.sinYo = false; c.capas.terreno = null; }
+    salir: function () {}
   });
 })();

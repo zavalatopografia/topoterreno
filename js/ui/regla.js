@@ -133,6 +133,8 @@
       '<div class="rg-ocho" hidden aria-hidden="true"><svg viewBox="0 0 120 60"><path id="rg-ocho-camino" d="M60 30C75 6 108 6 108 30S75 54 60 30 12 6 12 30s33 24 48 0z" fill="none" stroke="rgba(255,255,255,.55)" stroke-width="2.5" stroke-dasharray="4 5"/>' +
       '<rect x="-5" y="-8" width="10" height="16" rx="2.5" fill="#fff"><animateMotion dur="3.2s" repeatCount="indefinite" rotate="auto"><mpath href="#rg-ocho-camino"/></animateMotion></rect></svg></div>' +
       '<div class="rg-msg"></div>' +
+      '<div class="rg-espera" role="status"><h2>Abriendo la cámara…</h2><p class="discreto" data-espera>Si el navegador te pregunta, acepta.</p>' +
+      '<div class="acciones"><button class="btn ancho" data-cancelar>Cancelar</button></div></div>' +
       '<div class="rg-herr" role="tablist">' + EN_AR.map(function (h) {
         return '<button role="tab" data-herr="' + h + '"><svg class="ico ch"><use href="#h-' + h + '"/></svg><span>' + HERR[h].nombre + '</span></button>';
       }).join('') + '</div>' +
@@ -147,18 +149,18 @@
 
   /**
    * Mientras el teléfono abre la realidad aumentada (la primera vez Chrome pregunta, o instala "Servicios de Google
-   * Play para RA"), los botones de medir no se ven: una ventana dice que se está abriendo y deja cancelar. Si tarda,
-   * dice qué revisar (abierta desde WhatsApp u otra app, la RA no abre: hay que abrirla en Chrome).
+   * Play para RA"), la capa de medir muestra solo "Abriendo la cámara…" con Cancelar, sin los botones de medir; si
+   * tarda, dice qué revisar. Va dentro de la misma capa y no en una ventana: con una ventana abierta (modal), lo demás de
+   * la página queda inerte y el navegador no deja abrir la realidad aumentada sobre la capa (así falló la 2.2.0).
    */
   function empezar(herr) {
     var raiz = capa();
     raiz.classList.add('esperando');
     var abierta = false, cancelada = false;
     function cancelar() { if (abierta || cancelada) return; cancelada = true; raiz.remove(); clearTimeout(tarda); }
-    var espera = TT.ventana(TT.cabecera('Abriendo la cámara…') + '<p class="discreto" id="rg-espera">Si Chrome te pregunta, acepta.</p>' +
-      '<div class="acciones"><button class="btn ancho" data-cerrar>Cancelar</button></div>', cancelar);
+    raiz.querySelector('[data-cancelar]').onclick = cancelar;
     var tarda = setTimeout(function () {
-      var t = espera.querySelector('#rg-espera'); if (!t || abierta || cancelada) return;
+      var t = raiz.querySelector('[data-espera]'); if (!t || abierta || cancelada) return;
       var deOtraApp = /^android-app:/.test(document.referrer || '');
       t.innerHTML = (deOtraApp ? '<b>Abriste TopoTerreno desde otra app.</b> Ahí la cámara para medir no abre: toca <b>⋮ → Abrir en Chrome</b>.' :
         'No abre. Si la abriste desde WhatsApp u otra app, toca <b>⋮ → Abrir en Chrome</b>.') +
@@ -168,7 +170,7 @@
     navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test', 'dom-overlay'], optionalFeatures: ['anchors', 'depth-sensing'], domOverlay: { root: raiz },
       depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] } }).then(function (ses) {
       if (cancelada) { ses.end(); return; }   // abrió cuando ya habían cancelado
-      abierta = true; clearTimeout(tarda); TT.cerrarVentana(); raiz.classList.remove('esperando');
+      abierta = true; clearTimeout(tarda); raiz.classList.remove('esperando');
       var ka = aprendida();
       s = { ses: ses, raiz: raiz, gl: gl, herr: herr, trazos: [], activo: null, historial: [], mira: null, hit: null, pegado: null,
         ref: null, fuente: null, visto: false, perdido: false, listoDesde: 0, porAnclar: [], distancia: null,
@@ -195,9 +197,12 @@
     }).catch(function (e) {
       clearTimeout(tarda);
       if (cancelada) return;
-      cancelada = true; raiz.remove(); s = null; TT.cerrarVentana();
+      cancelada = true; raiz.remove(); s = null;
+      // el nombre del error va al final, chico: si vuelve a fallar, dice por qué
       TT.aviso(e && e.name === 'NotAllowedError' ? 'Sin permiso para la cámara no se puede medir.' :
-        'No se pudo abrir la cámara para medir. Revisa que Chrome y "Servicios de Google Play para RA" estén al día.', 6000);
+        'No se pudo abrir la cámara para medir. Revisa que el navegador y "Servicios de Google Play para RA" estén al día.' +
+        (e && e.name ? ' (' + e.name + ')' : ''), 7000);
+      if (window.console) console.error(e);
     });
   }
 

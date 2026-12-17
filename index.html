@@ -57,7 +57,12 @@ ol.pasos{margin:6px 0 10px;padding-left:22px;line-height:1.5}
 ol.pasos li{margin:4px 0}
 /* Medir con la cámara: capa sobre la imagen de la cámara (realidad aumentada) */
 .regla{position:fixed;inset:0;z-index:50;color:#fff;font-family:inherit}
-.regla.esperando{visibility:hidden;pointer-events:none}   /* hasta que abre la cámara: que no queden botones sobre la app */
+/* hasta que abre la cámara: solo "Abriendo la cámara…", sin los botones de medir encima de la app */
+.regla.esperando{background:var(--velo);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.regla.esperando>:not(.rg-espera),.regla:not(.esperando) .rg-espera{display:none}
+.regla .rg-espera{position:absolute;left:0;right:0;bottom:0;background:var(--surface);color:var(--ink);border-radius:18px 18px 0 0;
+  padding:16px 16px calc(18px + env(safe-area-inset-bottom,0px));box-shadow:var(--sombra-alta)}
+.regla .rg-espera h2{font-size:20px;margin:0 0 6px}
 .regla canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .regla .rg-arriba{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:10px}
 .regla .rg-total{background:rgba(255,255,255,.94);color:#16212F;border-radius:999px;padding:7px 14px;font-weight:600}
@@ -162,6 +167,27 @@ button.chip:hover{border-color:var(--hot)}
 .carril::-webkit-scrollbar{display:none}
 .carril>.panel{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always}
 .carril>.panel.opciones{padding:2px}
+/* Exportar */
+.ex-elegir{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;margin-top:14px;padding:28px 16px 22px;border-radius:18px;
+  border:1.5px dashed var(--accent);background:var(--surface);color:var(--ink);box-shadow:var(--sombra);text-align:center}
+.ex-elegir .ico{width:34px;height:34px;color:var(--accent)}
+.ex-elegir b{font-size:18px;font-weight:600}
+.ex-elegir:hover,.ex-elegir:focus-visible{border-color:var(--hot)}
+.ex-elegir:active{background:var(--hot-soft)}
+.ex-formatos{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;margin-top:6px}
+.ex-formatos span{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+.ex-archivo{display:flex;gap:12px;align-items:center;margin-top:14px;padding:12px 14px;border-radius:16px;border:1px solid var(--line);background:var(--surface);box-shadow:var(--sombra)}
+.ex-archivo b{display:block;font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.ex-archivo small{display:block;color:var(--muted);font-size:13px}
+.ex-mini{flex:none;width:48px;height:48px;border-radius:10px;background:var(--sunk);border:1px solid var(--line);color:var(--accent)}
+.ex-mini polygon,.ex-mini polyline{fill:none;stroke:var(--accent);stroke-width:1.6;stroke-linejoin:round}
+.ex-mini polygon{fill:var(--accent-soft)}
+.ex-mini circle{fill:var(--accent)}
+.ex-ext{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:30px;padding:0 6px;border-radius:8px;
+  background:var(--accent-soft);color:var(--accent-text);font-size:12px;font-weight:700;letter-spacing:.03em}
+#p-exportar .grupo-trabajos{margin-top:18px}
+#p-exportar .chips{margin-top:12px}
+#p-exportar .sub{color:var(--muted);margin:4px 0 0}
 .grupo-trabajos{font-size:13px;color:var(--muted);font-weight:500;margin:4px 2px 6px;text-transform:none}
 .grupo-trabajos~.grupo-trabajos{margin-top:16px}
 .trabajos{list-style:none;margin:0;padding:0;border-radius:14px;border:1px solid var(--line);background:var(--surface);overflow:hidden}
@@ -393,6 +419,11 @@ dialog h2{font-size:20px}
   </div>
   <div class="hoja" id="hoja"><div class="asa"></div><div id="hoja-contenido"></div></div>
 </section>
+
+<!-- Exportar: pasar un archivo a otro formato (sin mapa) -->
+<main id="p-exportar" class="pantalla" hidden>
+  <div class="angosta" id="exportar-contenido"></div>
+</main>
 
 <!-- Fotos con datos -->
 <main id="p-fotos" class="pantalla" hidden>

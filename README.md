@@ -8,6 +8,11 @@ Las medidas son aproximadas: no es un plano oficial. Para un plano legal, contra
 
 ## Novedades
 
+### 2.2.1 (2026-12-17)
+
+- Arreglado: Medir con la cámara volvió a abrir. En la 2.2.0, en algunos teléfonos decía "No se pudo abrir la cámara para medir".
+- Exportar ya no muestra el mapa: tiene su propia pantalla, como el inicio, con tu archivo arriba (con su dibujo) y los formatos en tarjetas.
+
 ### 2.2.0 (2026-12-17)
 
 - Exportar ahora es para pasar un archivo a otro formato: al entrar eliges el archivo y tocas el formato que quieres.
