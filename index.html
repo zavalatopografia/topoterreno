@@ -57,6 +57,7 @@ ol.pasos{margin:6px 0 10px;padding-left:22px;line-height:1.5}
 ol.pasos li{margin:4px 0}
 /* Medir con la cámara: capa sobre la imagen de la cámara (realidad aumentada) */
 .regla{position:fixed;inset:0;z-index:50;color:#fff;font-family:inherit}
+.regla.esperando{visibility:hidden;pointer-events:none}   /* hasta que abre la cámara: que no queden botones sobre la app */
 .regla canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .regla .rg-arriba{position:absolute;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:10px}
 .regla .rg-total{background:rgba(255,255,255,.94);color:#16212F;border-radius:999px;padding:7px 14px;font-weight:600}
@@ -292,6 +293,13 @@ dialog h2{font-size:20px}
 .escaner .redondo{background:rgba(0,0,0,.4);color:#fff;border-color:rgba(255,255,255,.4)}
 .escaner .btn{background:rgba(0,0,0,.4);color:#fff;border-color:rgba(255,255,255,.5)}
 
+/* Aviso chico arriba (lo que la app hizo sola): como una notificación del teléfono, no pide nada */
+.aviso-arriba{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translate(-50%,-140%);opacity:0;
+  max-width:min(440px,calc(100% - 24px));padding:9px 14px;border-radius:14px;background:var(--surface);color:var(--ink);
+  border:1px solid var(--line);box-shadow:var(--sombra-alta);font-size:14px;line-height:1.35;z-index:60;
+  transition:transform .25s ease,opacity .25s ease;pointer-events:none}
+.aviso-arriba.visible{transform:translate(-50%,0);opacity:1;pointer-events:auto}
+@media (prefers-reduced-motion:reduce){.aviso-arriba{transition:none}}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);
   padding:10px 16px;border-radius:12px;font-size:14px;max-width:calc(100% - 32px);z-index:50;box-shadow:var(--sombra-alta)}
 
@@ -362,7 +370,7 @@ dialog h2{font-size:20px}
       <button class="opcion" data-ir="medir"><svg class="ico"><use href="#i-regla"/></svg><span><b>Medir con GPS</b><small>Saca la superficie de un terreno que ya existe</small></span></button>
       <button class="opcion" data-ir="dividir"><svg class="ico"><use href="#i-dividir"/></svg><span><b>Dividir terreno</b><small>Pártelo en partes iguales o separa unos m²</small></span></button>
       <button class="opcion" id="abrir-regla"><svg class="ico"><use href="#i-ar"/></svg><span><b>Medir con la cámara</b><small>Distancia, área, altura, ángulo, volumen…</small></span></button>
-      <button class="opcion" data-ir="exportar"><svg class="ico"><use href="#i-exportar"/></svg><span><b>Exportar</b><small>Pasa tu terreno o tu archivo a otro formato</small></span></button>
+      <button class="opcion" data-ir="exportar"><svg class="ico"><use href="#i-exportar"/></svg><span><b>Exportar</b><small>Pasa un archivo a otro formato</small></span></button>
     </div>
     <div class="panel" id="panel-trabajos"></div>
     </div>
@@ -405,7 +413,7 @@ dialog h2{font-size:20px}
   </div>
 </dialog>
 <dialog id="ventana"><div class="caja" id="ventana-caja"></div></dialog>
-<input type="file" id="abrir-archivo" accept=".kml,.csv,.txt,.xml,.landxml,.dxf,.json" hidden>
+<input type="file" id="abrir-archivo" hidden>
 
 <script src="js/cogo/angulos.js"></script>
 <script src="js/cogo/utm.js"></script>
@@ -435,6 +443,7 @@ dialog h2{font-size:20px}
 <script src="js/lib/shp.js"></script>
 <script src="js/lib/croquis-camara.js"></script>
 <script src="js/lectores/dxf.js"></script>
+<script src="js/lib/unzip.js"></script>
 <script src="js/lectores/terreno.js"></script>
 <script src="js/ui/app.js"></script>
 <script src="js/ui/permisos.js"></script>

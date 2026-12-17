@@ -8,6 +8,18 @@ Las medidas son aproximadas: no es un plano oficial. Para un plano legal, contra
 
 ## Novedades
 
+### 2.2.0 (2026-12-17)
+
+- Exportar ahora es para pasar un archivo a otro formato: al entrar eliges el archivo y tocas el formato que quieres.
+- Ya no aparece el formato que ya tiene tu archivo, ni los de mapas cuando el archivo no tiene ubicación.
+- Si para llegar a un formato hay que pasar por otro (por ejemplo, de KMZ a KML y luego a UTM para el DXF), se hace solo y arriba sale un aviso chico de por dónde pasó.
+- Ahora abre también KMZ, GPX, GeoJSON y Shapefile (.zip o .shp, con su sistema de coordenadas si trae .prj).
+- Nuevos formatos de salida: Civil 3D (PNEZD), CSV con latitud y longitud (para Google My Maps) y respaldo de TopoTerreno.
+- Si el archivo no dice la zona UTM, la escribes ahí mismo y aparecen los formatos de mapas.
+- En un CSV sin encabezados cambias el orden de las columnas (Norte, Este o Este, Norte) con un toque, sin volver a abrirlo.
+- Medir con la cámara: mientras se abre la cámara ya no se quedan los botones encima de la app; sale "Abriendo la cámara…" con Cancelar y, si no abre, qué revisar.
+- Arreglado: después de actualizar, la app podía mezclar archivos de la versión anterior y la nueva.
+
 ### 2.1.0 (2026-12-17)
 
 - Medir con la cámara ahora tiene 9 herramientas: Distancia, Área, Altura, Ángulo, Volumen, Camino, Qué tan lejos, Regla en pantalla y Altura de lejos.

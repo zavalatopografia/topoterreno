@@ -145,11 +145,30 @@
     return d;
   }
 
+  /**
+   * Mientras el teléfono abre la realidad aumentada (la primera vez Chrome pregunta, o instala "Servicios de Google
+   * Play para RA"), los botones de medir no se ven: una ventana dice que se está abriendo y deja cancelar. Si tarda,
+   * dice qué revisar (abierta desde WhatsApp u otra app, la RA no abre: hay que abrirla en Chrome).
+   */
   function empezar(herr) {
     var raiz = capa();
+    raiz.classList.add('esperando');
+    var abierta = false, cancelada = false;
+    function cancelar() { if (abierta || cancelada) return; cancelada = true; raiz.remove(); clearTimeout(tarda); }
+    var espera = TT.ventana(TT.cabecera('Abriendo la cámara…') + '<p class="discreto" id="rg-espera">Si Chrome te pregunta, acepta.</p>' +
+      '<div class="acciones"><button class="btn ancho" data-cerrar>Cancelar</button></div>', cancelar);
+    var tarda = setTimeout(function () {
+      var t = espera.querySelector('#rg-espera'); if (!t || abierta || cancelada) return;
+      var deOtraApp = /^android-app:/.test(document.referrer || '');
+      t.innerHTML = (deOtraApp ? '<b>Abriste TopoTerreno desde otra app.</b> Ahí la cámara para medir no abre: toca <b>⋮ → Abrir en Chrome</b>.' :
+        'No abre. Si la abriste desde WhatsApp u otra app, toca <b>⋮ → Abrir en Chrome</b>.') +
+        ' Revisa también que <b>Servicios de Google Play para RA</b> esté al día en la Play Store.';
+    }, 8000);
     var gl = document.createElement('canvas').getContext('webgl', { xrCompatible: true, alpha: true });
     navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test', 'dom-overlay'], optionalFeatures: ['anchors', 'depth-sensing'], domOverlay: { root: raiz },
       depthSensing: { usagePreference: ['cpu-optimized'], dataFormatPreference: ['luminance-alpha', 'float32'] } }).then(function (ses) {
+      if (cancelada) { ses.end(); return; }   // abrió cuando ya habían cancelado
+      abierta = true; clearTimeout(tarda); TT.cerrarVentana(); raiz.classList.remove('esperando');
       var ka = aprendida();
       s = { ses: ses, raiz: raiz, gl: gl, herr: herr, trazos: [], activo: null, historial: [], mira: null, hit: null, pegado: null,
         ref: null, fuente: null, visto: false, perdido: false, listoDesde: 0, porAnclar: [], distancia: null,
@@ -174,7 +193,9 @@
         return ses.requestHitTestSource({ space: r[1], entityTypes: ['plane'] });
       }).then(function (fuente) { s.fuente = fuente; ses.requestAnimationFrame(cuadro); });
     }).catch(function (e) {
-      raiz.remove(); s = null;
+      clearTimeout(tarda);
+      if (cancelada) return;
+      cancelada = true; raiz.remove(); s = null; TT.cerrarVentana();
       TT.aviso(e && e.name === 'NotAllowedError' ? 'Sin permiso para la cámara no se puede medir.' :
         'No se pudo abrir la cámara para medir. Revisa que Chrome y "Servicios de Google Play para RA" estén al día.', 6000);
     });

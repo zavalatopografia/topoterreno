@@ -33,6 +33,25 @@
     toastTimer = setTimeout(function () { t.hidden = true; }, ms || 3500);
   }
 
+  /**
+   * Aviso chico arriba, como una notificación del teléfono: no pide nada, no tapa los botones y se va solo
+   * (o al tocarlo). Para decir lo que la app hizo sola, por ejemplo por qué formatos pasó un archivo.
+   */
+  var arribaTimer;
+  function avisoArriba(texto, ms) {
+    var t = $('.aviso-arriba');
+    if (!t) {
+      t = document.createElement('div'); t.className = 'aviso-arriba'; t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite');
+      t.onclick = function () { t.classList.remove('visible'); };
+      document.body.appendChild(t);
+    }
+    t.textContent = texto;
+    void t.offsetWidth;   // para que la animación vuelva a empezar
+    t.classList.add('visible');
+    clearTimeout(arribaTimer);
+    arribaTimer = setTimeout(function () { t.classList.remove('visible'); }, ms || 4000);
+  }
+
   // ---------- ventanas ----------
   var alCerrarVentana = null;
   function ventana(html, alCerrar) {
@@ -44,13 +63,17 @@
     if (primero && !('ontouchstart' in window)) primero.focus();
     return c;
   }
-  function cerrarVentana() { var d = $('#ventana'); if (d.open) d.close(); }
+  // alCerrar se llama al cerrar la ventana, una sola vez. No se espera al aviso 'close' del navegador: llega tarde y,
+  // si en ese momento ya se abrió otra ventana, Chrome a veces no lo manda.
+  function alCerrar() { if (alCerrarVentana) { var f = alCerrarVentana; alCerrarVentana = null; f(); } }
+  function cerrarVentana() { var d = $('#ventana'); if (d.open) d.close(); alCerrar(); }
   document.addEventListener('DOMContentLoaded', function () {
     $$('dialog').forEach(function (d) {
       d.addEventListener('click', function (ev) {
-        if (ev.target === d || ev.target.closest('[data-cerrar]')) d.close();
+        if (ev.target === d || ev.target.closest('[data-cerrar]')) { d.close(); if (d.id === 'ventana') alCerrar(); }
       });
-      d.addEventListener('close', function () { if (d.id === 'ventana' && alCerrarVentana) { var f = alCerrarVentana; alCerrarVentana = null; f(); } });
+      // con la tecla Esc o el botón Atrás del teléfono
+      d.addEventListener('close', function () { if (d.id === 'ventana' && !d.open) alCerrar(); });
     });
   });
   function cabecera(titulo) {
@@ -79,7 +102,13 @@
     modoActual = id;
     mostrar(def.pantalla || 'mapa');
     if (def.titulo) $('#mapa-titulo').textContent = def.titulo;
-    def.entrar(opciones || {});
+    var c = $('#hoja-contenido'); if (c) c.innerHTML = '';   // que nunca se quede la hoja de otra función
+    try { def.entrar(opciones || {}); }
+    catch (e) {
+      if (window.console) console.error(e);
+      salirModo(); mostrar('inicio');
+      aviso('No se pudo abrir: ' + (e && e.message || 'error'), 6000);
+    }
   }
   function volver() { if (history.state && history.state.tt) history.back(); else ir('inicio'); }
   window.addEventListener('popstate', function () {
@@ -185,7 +214,7 @@
   var AVISO_APROX = 'Aproximado, no es un plano oficial. Para un plano legal, contrata a un topógrafo.';
 
   window.TT = {
-    $: $, $$: $$, esc: esc, leer: leer, guardar: guardar, aviso: aviso, ventana: ventana, cerrarVentana: cerrarVentana,
+    $: $, $$: $$, esc: esc, leer: leer, guardar: guardar, aviso: aviso, avisoArriba: avisoArriba, ventana: ventana, cerrarVentana: cerrarVentana,
     cabecera: cabecera, modo: modo, ir: ir, volver: volver, hoja: hoja, num: num, miles: miles, metros: metros,
     superficie: superficie, htmlSuperficie: htmlSuperficie, ajustes: ajustes, cambiarAjustes: cambiarAjustes,
     prueba: prueba, AVISO_APROX: AVISO_APROX, compartirArchivo: compartirArchivo, nombreArchivo: nombreArchivo, fechaHora: fechaHora,

@@ -33,6 +33,25 @@
     return l.join('\r\n') + '\r\n';
   }
 
+  /** Civil 3D: "PNEZD (comma delimited)" sin encabezado (si no, Civil 3D toma el encabezado como un punto malo). */
+  function pnezd(puntos) {
+    revisar(puntos);
+    return puntos.map(function (p, i) {
+      return [csvCampo(p.nombre || i + 1), f3(p.n), f3(p.e), Number.isFinite(p.z) ? f3(p.z) : '', csvCampo(p.desc || '')].join(',');
+    }).join('\r\n') + '\r\n';
+  }
+
+  /** CSV con latitud y longitud (WGS84) para Google My Maps y Excel. @param {{zona, hemisferio, puntos}} op */
+  function csvGeo(op) {
+    revisar(op.puntos);
+    var l = ['Punto,Latitud,Longitud,Elevacion,Descripcion'];
+    op.puntos.forEach(function (p, i) {
+      var g = utm.utmAGeograficas(p.e, p.n, op.zona, op.hemisferio);
+      l.push([csvCampo(p.nombre || i + 1), f9(g.lat), f9(g.lon), Number.isFinite(p.z) ? f3(p.z) : '', csvCampo(p.desc || '')].join(','));
+    });
+    return l.join('\r\n') + '\r\n';
+  }
+
   /**
    * @param {{nombre?, zona, hemisferio, poligono?: {e, n, nombre?}[], cerrado?: boolean, puntos?: {e, n, nombre?, desc?}[], descripcion?,
    *   fotos?: {archivo, lat, lon, titulo, texto?}[]}} op
@@ -196,5 +215,5 @@
   }
   function areaFirmadaGeo(a) { var s = 0; for (var i = 0; i + 1 < a.length; i++) s += a[i][0] * a[i + 1][1] - a[i + 1][0] * a[i][1]; return s / 2; }
 
-  return { csv: csv, kml: kml, kmz: kmz, dxf: dxf, landxml: landxml, geojson: geojson, gpx: gpx };
+  return { csv: csv, pnezd: pnezd, csvGeo: csvGeo, kml: kml, kmz: kmz, dxf: dxf, landxml: landxml, geojson: geojson, gpx: gpx };
 });
