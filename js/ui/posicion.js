@@ -5,7 +5,7 @@
  *    (el teléfono baja por internet los datos de los satélites en vez de esperarlos del cielo).
  * Para afinarlo (js/cogo/gps.js): la precisión de Android es el radio del 68 % (σ = radio / 1.51); se lleva el
  * historial para saber cuándo se estabilizó (estado()), y cada punto se promedia sin saltos y pesado por 1/σ².
- *  - 'rtk': un receptor RTK por Bluetooth (Pro). Lo alimenta js/ui/rtk.js con TT.pos.desdeRtk().
+ *  - 'rtk': un receptor RTK por Bluetooth. Lo alimenta js/ui/rtk.js con TT.pos.desdeRtk().
  *  - 'prueba': GPS simulado para probar en la PC (?prueba en la dirección). Se mueve con las flechas del panel o
  *    con Alt + clic en el croquis.
  * La ubicación se usa solo dentro del teléfono: no se manda a ningún lado.
@@ -50,7 +50,7 @@
   function faltaPermiso() {
     if (yaPedido || !window.Permisos) return;
     yaPedido = true;
-    Permisos.asegurar('ubicacion', 'TopoTerreno necesita tu ubicación para saber dónde estás en tu terreno, medir y trazar.').then(function (si) {
+    Permisos.asegurar('ubicacion', 'TopoTerreno necesita tu ubicación para saber dónde estás en tu terreno y medirlo.').then(function (si) {
       if (si) { detenerTelefono(); iniciarTelefono(); }
     });
   }

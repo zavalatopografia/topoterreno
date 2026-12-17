@@ -13,7 +13,7 @@
  * Para medir lo mejor posible con una sola cámara (investigación de 2026-12; las cuentas en js/cogo/regla.js):
  *  1. Antes de medir se pide mover el teléfono haciendo un 8: la escala sale del acelerómetro y necesita movimiento
  *     en varias direcciones (en línea recta el error de escala es casi el doble que en un 8). "Calibración fina":
- *     15 s en movimiento, con Pro (en ORB-SLAM3 el error de escala baja de 5 % a los 2 s a 1 % a los 15 s). Si camina más de
+ *     15 s en movimiento (en ORB-SLAM3 el error de escala baja de 5 % a los 2 s a 1 % a los 15 s). Si camina más de
  *     4 m o se pierde la imagen más de 2 s, pide un 8 corto antes del siguiente punto nuevo.
  *  2. La mira es la mediana de los últimos 5 cuadros (sin saltos y sin retraso) y el punto se toma de lo que se veía
  *     JUSTO ANTES de tocar + (al tocar, el dedo mueve el teléfono).
@@ -23,30 +23,25 @@
  *  6. Cada punto va amarrado a un ancla de ARCore y se mueve con ella cuando el teléfono corrige su mapa.
  *  7. Corrección con algo de medida conocida (para esa medición); si varias correcciones coinciden, el teléfono la
  *     aprende y la usa solo en las siguientes (COGO.regla.escalaAprendida). Se guarda en 'topoterreno-regla-escalas'.
- * Gratis: 4 puntos por figura, 4 puntos al día y 12 a la semana (seguir desde un punto que ya está no cuenta).
- * Pro: sin límite. La imagen de la cámara no sale del teléfono.
+ * Sin límite de puntos ni de figuras. La imagen de la cámara no sale del teléfono.
  * Enfoque y linterna: en la web los maneja Chrome; llegarán con la app de Android (ARCore con enfoque automático y
  * linterna).
  */
 (function () {
   'use strict';
   var R = window.COGO.regla;
-  var CLAVE_REGISTRO = 'topoterreno-regla-registro', CLAVE_VISTO = 'topoterreno-regla-aviso', CLAVE_ESCALAS = 'topoterreno-regla-escalas';
+  var CLAVE_ESCALAS = 'topoterreno-regla-escalas';
   var CLAVE_CALIB = 'topoterreno-regla-calibracion', CAMINAR_M = 4, PERDIDO_MS = 2000;
   // cuánto hay que mover el teléfono: normal (lo de COGO.regla.movimiento), fina (15 s) y el 8 corto para recuperar la escala
   var OCHO = { normal: null, fina: { segundos: 15, recorrido: 3, ancho: 0.15 }, corto: { segundos: 1.5, recorrido: 0.35, ancho: 0.1 } };
-  var LIMITE_FIGURA = 4, PEGAR_PX = 30, LISTO_MS = 1200, AVISO_M = 3, MAX_M = 6, ANGULO_MIN = 20, MIRA_N = 5, LARGO_MIN_ESCALA = 0.3;
+  var PEGAR_PX = 30, LISTO_MS = 1200, AVISO_M = 3, MAX_M = 6, ANGULO_MIN = 20, MIRA_N = 5, LARGO_MIN_ESCALA = 0.3;
   var s = null; // sesión en curso
 
-  function pro() { return window.Pro && Pro.activo(); }
-  function registro() { return (TT.leer(CLAVE_REGISTRO, []) || []).filter(function (t) { return t > Date.now() - 8 * 86400000; }); }
-  function cupo() { return R.cupo(registro(), new Date()); }
   function medida(d) { return d < 1 ? Math.round(d * 100) + ' cm' : TT.num(d, 2) + ' m'; }
   function area(a) { return TT.num(a, 2) + ' m²'; }
   function escalas() { return (TT.leer(CLAVE_ESCALAS, []) || []).filter(function (e) { return e && Number.isFinite(e.k); }); }
   function aprendida() { return R.escalaAprendida(escalas().map(function (e) { return e.k; })); }
-  /** La calibración fina (15 s) es de Pro; la normal y el 8 corto son iguales para todos. */
-  function calibracion() { return TT.leer(CLAVE_CALIB, 'normal') === 'fina' && pro() ? 'fina' : 'normal'; }
+  function calibracion() { return TT.leer(CLAVE_CALIB, 'normal') === 'fina' ? 'fina' : 'normal'; }
   function numero(v) { var x = parseFloat(String(v == null ? '' : v).replace(',', '.')); return Number.isFinite(x) ? x : NaN; }
 
   // ---------- antes de empezar ----------
@@ -69,15 +64,6 @@
     });
   }
   function ventanaEmpezar() {
-    var c = cupo(), libre = pro();
-    if (!libre && c.quedan === 0) {
-      var cc = TT.ventana(TT.cabecera('Medir con la cámara') +
-        '<p>Ya usaste los puntos gratis ' + (c.hoy >= 4 ? 'de hoy (4 al día)' : 'de la semana (12 en 7 días)') + '.</p>' +
-        '<p class="discreto">Con TopoTerreno Pro mides con la cámara sin límite.</p>' +
-        '<div class="acciones"><button class="btn principal ancho" id="rg-pro">Ver TopoTerreno Pro</button></div>');
-      cc.querySelector('#rg-pro').onclick = function () { TT.cerrarVentana(); Pro.pedir('Medir con la cámara sin límite'); };
-      return;
-    }
     var v = TT.ventana(TT.cabecera('Medir con la cámara') +
       '<ol class="pasos"><li>Apunta a lo que vas a medir y mueve el teléfono haciendo un <b>8</b> en el aire, despacio, unos segundos: así calcula bien la escala.</li>' +
       '<li>Pon el punto del centro en el inicio y toca <b>+</b>; llévalo al final y toca <b>+</b>: la medida se queda fija ahí.</li>' +
@@ -86,17 +72,13 @@
       '<small class="discreto">La fina: para medidas largas o importantes</small></div>' +
       '<div class="pestanas" role="tablist" style="margin-top:4px">' +
       '<button role="tab" data-calib="normal" aria-selected="' + (calibracion() === 'normal') + '">Normal · unos segundos</button>' +
-      '<button role="tab" data-calib="fina" aria-selected="' + (calibracion() === 'fina') + '">Fina · 15 s' + Pro.etiqueta() + '</button></div></div>' +
-      (libre ? '' : '<div class="aviso">Gratis: hasta 4 puntos por figura, 4 puntos al día y 12 a la semana. ' +
-        (TT.leer(CLAVE_VISTO, false) ? 'Te quedan ' + c.quedan + ' hoy.' : 'Con Pro, sin límite.') + '</div>') +
+      '<button role="tab" data-calib="fina" aria-selected="' + (calibracion() === 'fina') + '">Fina · 15 s</button></div></div>' +
       '<p class="discreto">Mide de frente y a 1–2 m. Para algo largo, pon cada punta desde cerca y camina despacio entre ellas. ' +
       'No te acerques a menos de 30 cm (de muy cerca la cámara no enfoca). Error de unos centímetros; más en superficies lisas sin dibujo. ' +
       TT.esc(TT.AVISO_APROX) + '</p>' +
       '<div class="acciones"><button class="btn principal ancho" id="rg-empezar"><svg class="ico ch"><use href="#i-camara"/></svg><span>Empezar</span></button></div>');
-    TT.guardar(CLAVE_VISTO, true);
     v.querySelectorAll('[data-calib]').forEach(function (b) {
       b.onclick = function () {
-        if (b.dataset.calib === 'fina' && !Pro.pedir('Calibración fina de 15 segundos para medir con la cámara')) return;
         TT.guardar(CLAVE_CALIB, b.dataset.calib);
         v.querySelectorAll('[data-calib]').forEach(function (o) { o.setAttribute('aria-selected', String(o === b)); });
       };
@@ -379,16 +361,11 @@
     g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
   }
 
-  /** Un punto nuevo en la mira (cuenta para el límite gratis). @returns el punto o null */
-  function puntoNuevo(tr) {
-    if (!pro()) {
-      if (tr && tr.pts.length >= LIMITE_FIGURA) { TT.aviso('Gratis: hasta ' + LIMITE_FIGURA + ' puntos por figura. Lleva la mira al primer punto para cerrarla.', 5000); return null; }
-      if (cupo().quedan <= 0) { TT.aviso('Ya usaste los puntos gratis de ' + (cupo().hoy >= 4 ? 'hoy' : 'la semana') + '. Con Pro no hay límite.', 5000); return null; }
-    }
+  /** Un punto nuevo en la mira. @returns el punto o null */
+  function puntoNuevo() {
     if (s.distancia > MAX_M) { TT.aviso('Muy lejos: acércate a menos de ' + MAX_M + ' m para poner el punto.'); return null; }
     var at = s.alTocar; s.alTocar = null;
-    var q = { p: at && Date.now() - at.t < 2000 && at.p ? at.p : s.mira.p, ancla: null, t: null };
-    if (!pro()) { q.t = Date.now(); TT.guardar(CLAVE_REGISTRO, registro().concat([q.t])); }
+    var q = { p: at && Date.now() - at.t < 2000 && at.p ? at.p : s.mira.p, ancla: null };
     if (s.hit && s.hit.createAnchor) s.hit.createAnchor().then(function (a) { q.ancla = a; }, function () {});
     else s.porAnclar.push(q);
     return q;
@@ -398,7 +375,7 @@
     var m = s.muestras.slice(-8).map(function (x) { return x.p; });
     return m.length ? { t: Date.now(), p: R.mediana3(m) } : null;
   }
-  function devolver(q) { if (q && q.t) TT.guardar(CLAVE_REGISTRO, registro().filter(function (x) { return x !== q.t; })); if (q && q.ancla && q.ancla.delete) q.ancla.delete(); }
+  function devolver(q) { if (q && q.ancla && q.ancla.delete) q.ancla.delete(); }
 
   function poner() {
     if (!s) return;
@@ -451,9 +428,7 @@
     var r = s.raiz, total = r.querySelector('.rg-total');
     r.querySelector('[data-deshacer]').hidden = !s.historial.length;
     r.querySelector('[data-cerrar-fig]').hidden = !s.trazos.some(function (tr) { return !tr.cerrada && tr.pts.length >= 3; });
-    var txt = '';
-    if (!pro()) txt = Math.max(0, cupo().quedan) + ' gratis hoy';
-    total.textContent = txt; total.hidden = !txt;
+    total.hidden = true;
   }
 
   function terminar() {

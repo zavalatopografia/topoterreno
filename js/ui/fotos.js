@@ -2,7 +2,7 @@
  * TopoTerreno · Fotos con datos (pantalla 'fotos')
  * Tomar foto → se le pone un sello abajo (fecha, coordenada, hacia dónde mira, mojonera más cercana y nota) →
  * se guarda en el teléfono (IndexedDB) y también se puede guardar en la galería o compartir.
- * Reporte en PDF: básico gratis; completo (Pro) con logo, datos de la empresa y croquis del terreno.
+ * Reporte en PDF: básico, o completo con logo, datos de la empresa y croquis del terreno.
  * La cámara en la web es la del sistema (input capture); en Android se cambia por la cámara nativa.
  */
 (function () {
@@ -245,15 +245,14 @@
     var c = TT.ventana(TT.cabecera('Reporte en PDF') +
       '<div class="menu-lista">' +
       '<button id="ft-basico"><svg class="ico"><use href="#i-archivo"/></svg><span><b>Básico</b><br><small class="discreto">Dos fotos por hoja con fecha, lugar y nota.</small></span></button>' +
-      '<button id="ft-completo"><svg class="ico"><use href="#i-archivo"/></svg><span><b>Completo' + Pro.etiqueta() + '</b><br><small class="discreto">Con tu logo y tus datos, el croquis del terreno con dónde se tomó cada foto y las coordenadas.</small></span></button>' +
+      '<button id="ft-completo"><svg class="ico"><use href="#i-archivo"/></svg><span><b>Completo</b><br><small class="discreto">Con tu logo y tus datos, el croquis del terreno con dónde se tomó cada foto y las coordenadas.</small></span></button>' +
       '</div>');
     c.querySelector('#ft-basico').onclick = function () { TT.cerrarVentana(); generar(false); };
     c.querySelector('#ft-completo').onclick = function () {
-      if (!Pro.pedir('El reporte completo')) return;
       empresa(function () { generar(true); });
     };
   }
-  function empresa(listo) {
+  function empresa(listo, boton) {
     var e = TT.leer(CLAVE_EMPRESA, {}) || {};
     var c = TT.ventana(TT.cabecera('Tus datos para el reporte') +
       '<label class="campo">Nombre o empresa<input id="em-nombre" maxlength="60" value="' + TT.esc(e.nombre || '') + '"></label>' +
@@ -261,7 +260,7 @@
       '<label class="campo">Correo<input id="em-correo" inputmode="email" maxlength="60" value="' + TT.esc(e.correo || '') + '"></label></div>' +
       '<label class="campo">Logo (opcional)<input id="em-logo" type="file" accept="image/*"></label>' +
       (e.logo ? '<p class="discreto"><img alt="" src="' + e.logo.url + '" style="max-height:40px;vertical-align:middle"> Logo guardado.</p>' : '') +
-      '<div class="acciones"><button class="btn principal ancho" id="em-listo">Hacer el reporte</button></div>');
+      '<div class="acciones"><button class="btn principal ancho" id="em-listo">' + TT.esc(boton || 'Hacer el reporte') + '</button></div>');
     c.querySelector('#em-listo').onclick = function () {
       var archivo = c.querySelector('#em-logo').files[0];
       var nuevoLogo = archivo ? cargarImagen(archivo).then(logoJpeg) : Promise.resolve(e.logo || null);
@@ -311,4 +310,12 @@
     salir: function () {}
   });
   window.Fotos = { tomarRapida: tomarRapida, cuantas: function () { return cargar().then(function () { return lista.length; }); }, _sellar: sellar, _datosAhora: datosAhora };
+  // Para otros reportes (Dividir): los mismos datos de la empresa
+  window.Empresa = {
+    pedir: function (listo, boton) { empresa(listo, boton); },
+    datos: function () {
+      var e = TT.leer(CLAVE_EMPRESA, {}) || {};
+      return { nombre: e.nombre, telefono: e.telefono, correo: e.correo, logo: e.logo ? { jpeg: deDataUrl(e.logo.url), ancho: e.logo.ancho, alto: e.logo.alto } : null };
+    }
+  };
 })();

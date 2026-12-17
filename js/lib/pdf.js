@@ -122,6 +122,13 @@
         var f = FUENTES[o.fuente] ? o.fuente : 'Helvetica', t = o.tam || 10;
         var w = ancho(txt, f, t);
         if (o.alinear === 'der') x -= w; else if (o.alinear === 'centro') x -= w / 2;
+        if (o.angulo) {   // girado (grados, contra las manecillas) alrededor de (x, yy); alinear 'centro' lo centra en ese punto
+          var ra = o.angulo * Math.PI / 180, cs = Math.cos(ra), sn = Math.sin(ra), dx = o.alinear === 'centro' ? -w / 2 : o.alinear === 'der' ? -w : 0;
+          x += (o.alinear === 'centro' ? w / 2 : o.alinear === 'der' ? w : 0);
+          var px = x + dx * cs, py = parseFloat(y(yy)) + dx * sn;
+          ops.push('BT /' + FUENTES[f] + ' ' + num(t) + ' Tf ' + colorOp(o.color, false) + ' ' + [cs, sn, -sn, cs, px, py].map(num).join(' ') + ' Tm (' + escapar(aWinAnsi(txt)) + ') Tj ET');
+          return doc;
+        }
         ops.push('BT /' + FUENTES[f] + ' ' + num(t) + ' Tf ' + colorOp(o.color, false) + ' ' + num(x) + ' ' + y(yy) + ' Td (' + escapar(aWinAnsi(txt)) + ') Tj ET');
         return doc;
       },

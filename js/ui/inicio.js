@@ -1,6 +1,6 @@
 /*
  * TopoTerreno · inicio, menú y botones del croquis
- * Va al final: conecta los botones de la pantalla de inicio, el menú (posición, unidades, Pro, novedades, acerca de)
+ * Va al final: conecta los botones de la pantalla de inicio, el menú (posición, unidades, novedades, acerca de)
  * y los botones de arriba del croquis. Si la dirección trae un terreno después del # (el QR), lo abre.
  */
 (function () {
@@ -40,7 +40,7 @@
   $('#menu').addEventListener('click', function (ev) {
     var b = ev.target.closest('[data-menu]'); if (!b) return;
     $('#menu').close();
-    ({ abrir: function () { TT.ir('terreno'); }, fotos: function () { TT.ir('fotos'); }, posicion: ventanaPosicion, ajustes: ventanaAjustes, pro: function () { Pro.mostrar(); }, novedades: ventanaNovedades, acerca: ventanaAcerca })[b.dataset.menu]();
+    ({ abrir: function () { TT.ir('terreno'); }, fotos: function () { TT.ir('fotos'); }, posicion: ventanaPosicion, ajustes: ventanaAjustes, novedades: ventanaNovedades, acerca: ventanaAcerca })[b.dataset.menu]();
   });
 
   function ventanaPosicion() {
@@ -50,7 +50,7 @@
       (TT.pos.error ? '<div class="aviso error">' + TT.esc(TT.pos.error) + '</div>' : '') +
       '<div class="menu-lista">' +
       '<button data-f="telefono"><svg class="ico"><use href="#i-sat"/></svg><span><b>GPS del teléfono</b><br><small class="discreto">Error de 3 a 5 m. Internet no lo hace más exacto.</small></span></button>' +
-      '<button data-f="rtk"><svg class="ico"><use href="#i-sat"/></svg><span><b>Receptor RTK' + Pro.etiqueta() + '</b><br><small class="discreto">Precisión de centímetros, con tu receptor por Bluetooth.</small></span></button>' +
+      '<button data-f="rtk"><svg class="ico"><use href="#i-sat"/></svg><span><b>Receptor RTK</b><br><small class="discreto">Precisión de centímetros, con tu receptor por Bluetooth.</small></span></button>' +
       (TT.prueba ? '<button data-f="prueba"><svg class="ico"><use href="#i-centrar"/></svg><span><b>GPS de prueba</b><br><small class="discreto">Solo para probar en la PC.</small></span></button>' : '') +
       '</div>');
     c.querySelectorAll('[data-f]').forEach(function (b) {
@@ -126,7 +126,7 @@
   function ventanaAcerca() {
     TT.ventana(TT.cabecera('Acerca de') +
       '<p><b>TopoTerreno</b> <span class="discreto">versión ' + DATOS.novedades.VERSION + '</span></p>' +
-      '<p>Tu terreno en tu teléfono: el plano que te entregó tu topógrafo, las mojoneras, medir, trazar y fotos con datos.</p>' +
+      '<p>Tu terreno en tu teléfono: el plano que te entregó tu topógrafo, las mojoneras, medir, dividir y fotos con datos.</p>' +
       '<p class="discreto">Funciona sin internet. Tu ubicación, tus terrenos y tus fotos se quedan en tu teléfono.</p>' +
       '<p class="discreto">Las mediciones son aproximadas y no son un plano oficial. Para un plano legal, contrata a un topógrafo.</p>' +
       '<p class="discreto"><span class="triangulo">▲</span> Hecha por Zavala Topografía · zavalatopografia.com.mx</p>' +

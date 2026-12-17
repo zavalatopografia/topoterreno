@@ -7,7 +7,6 @@
  *   proyectar(P, V, p, ancho, alto) dónde se ve un punto en la pantalla (para dibujar líneas y letreros)
  *   recortar(Va, Vb, cerca)         una línea que pasa por detrás del teléfono se corta en el plano de enfrente
  *   circulo(centro, normal, r, n)   puntos de un círculo sobre una superficie (la mira)
- *   cupo(registro, ahora, límites)  cuántos puntos gratis quedan hoy y en la semana
  *   elegir(plano, prof, opc)        qué punto usar: el de la superficie o el de la profundidad de la cámara
  *   aMundo(pose, c)                 punto de la cámara → mundo (pose = la matriz de la cámara)
  *   mediana3(puntos)                mediana por eje (la mira sin temblor), dispersion(puntos) qué tanto tiembla
@@ -111,26 +110,6 @@
       out.push({ x: c.x + u.x * cs + w.x * sn, y: c.y + u.y * cs + w.y * sn, z: c.z + u.z * cs + w.z * sn });
     }
     return out;
-  }
-
-  function inicioDelDia(d) { return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); }
-
-  /**
-   * Puntos gratis: registro = horas (ms) en que se puso cada punto. "Hoy" es el día del calendario del teléfono;
-   * "la semana" son los últimos 7 días contando hoy.
-   * @returns {{hoy, semana, quedan}} quedan = cuántos se pueden poner ahora (lo menor de los dos límites)
-   */
-  function cupo(registro, ahora, limites) {
-    limites = limites || { dia: 4, semana: 12 };
-    var hoy0 = inicioDelDia(ahora), sem0 = hoy0 - 6 * 86400000;
-    // 6 días antes de hoy a la medianoche (con cambio de horario la cuenta puede variar una hora: no importa aquí)
-    var hoy = 0, semana = 0;
-    (registro || []).forEach(function (t) {
-      if (!Number.isFinite(t) || t > ahora.getTime()) return;
-      if (t >= hoy0) hoy++;
-      if (t >= sem0) semana++;
-    });
-    return { hoy: hoy, semana: semana, quedan: Math.max(0, Math.min(limites.dia - hoy, limites.semana - semana)) };
   }
 
   /** Punto en coordenadas de la cámara → mundo; pose = matriz de la cámara (la inversa de V). */
@@ -270,7 +249,7 @@
   }
 
   return { distancia: distancia, superficie: superficie, proyectar: proyectar, aCamara: aCamara, aPantalla: aPantalla,
-    recortar: recortar, circulo: circulo, cupo: cupo, elegir: elegir, aMundo: aMundo,
+    recortar: recortar, circulo: circulo, elegir: elegir, aMundo: aMundo,
     mediana3: mediana3, dispersion: dispersion, medianaProfundidad: medianaProfundidad, movimiento: movimiento, caminar: caminar, escala: escala,
     escalaAprendida: escalaAprendida, incidencia: incidencia };
 });

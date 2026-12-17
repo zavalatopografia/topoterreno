@@ -5,7 +5,7 @@
  *   - hacia dónde y a qué distancia está cada mojonera (flecha grande);
  *   - "Estoy aquí": compara tu posición con la del plano y ofrece ajustar el plano a esa mojonera (1 mojonera
  *     lo mueve; 2 lo giran también).
- * Gratis: un terreno guardado. Pro: varios terrenos y la lista de mojoneras encontrada / destruida / no encontrada.
+ * Guarda varios terrenos y la lista de mojoneras encontrada / destruida / no encontrada.
  * El marco de referencia nunca se supone: si el archivo no lo trae, se pide.
  */
 (function () {
@@ -27,20 +27,12 @@
     var id = TT.leer(CLAVE_ACTUAL, null), l = lista();
     actual = l.filter(function (t) { return t.id === id; })[0] || l[0] || null;
   }
-  /** Agrega un terreno nuevo. Gratis se guarda uno: el nuevo reemplaza al anterior (se pregunta). */
+  /** Agrega un terreno nuevo a los guardados. */
   function agregar(t) {
     t.id = t.id || 'T' + Date.now();
     var l = lista();
     var igual = l.filter(function (x) { return mismo(x, t); })[0];
     if (igual) { actual = igual; TT.guardar(CLAVE_ACTUAL, igual.id); TT.aviso('Ese terreno ya estaba guardado.'); mostrar(); return; }
-    if (l.length && !Pro.activo()) {
-      var c = TT.ventana(TT.cabecera('Cambiar de terreno') +
-        '<p>En la versión gratis se guarda un terreno. ¿Cambiar <b>' + TT.esc(l[0].nombre || 'tu terreno') + '</b> por <b>' + TT.esc(t.nombre || 'este') + '</b>?</p>' +
-        '<p class="discreto">Con TopoTerreno Pro guardas varios.</p>' +
-        '<div class="acciones fila"><button class="btn crece" data-cerrar>No</button><button class="btn principal crece" id="tr-si">Sí, cambiar</button></div>');
-      c.querySelector('#tr-si').onclick = function () { TT.cerrarVentana(); guardarLista([]); poner(t); };
-      return;
-    }
     poner(t);
   }
   function mismo(a, b) {
@@ -235,7 +227,6 @@
       '<div class="chips" id="tr-estado">' + [['encontrado', 'La encontré'], ['destruido', 'Está destruida'], ['no-encontrado', 'No la encontré']].map(function (e) {
         return '<button data-e="' + e[0] + '" aria-pressed="' + (q.estado === e[0]) + '">' + e[1] + '</button>';
       }).join('') + '</div>' +
-      (Pro.activo() ? '' : '<p class="discreto" style="margin:4px 0 0">La lista de mojoneras es parte de <span class="pro">Pro</span></p>') +
       '<div class="acciones"><button class="btn" id="tr-otra">Otra mojonera</button>' +
       '<button class="btn principal" id="tr-aqui">Estoy aquí</button></div>');
     h.querySelector('#tr-volver').onclick = function () { vista = 'lista'; objetivo = null; mostrar(); };
@@ -243,7 +234,6 @@
     h.querySelector('#tr-aqui').onclick = function () { vista = 'aqui'; mostrar(); };
     h.querySelectorAll('[data-e]').forEach(function (b) {
       b.onclick = function () {
-        if (!Pro.pedir('Llevar la lista de mojoneras')) return;
         var orig = actual.vertices[objetivo];
         orig.estado = orig.estado === b.dataset.e ? null : b.dataset.e;
         orig.fechaEstado = Date.now();
@@ -306,7 +296,7 @@
   function opciones() {
     var c = TT.ventana(TT.cabecera(actual.nombre || 'Mi terreno') + '<div class="menu-lista">' +
       '<button data-o="qr"><svg class="ico"><use href="#i-qr"/></svg><span>Compartir el QR del terreno</span></button>' +
-      '<button data-o="terrenos"><svg class="ico"><use href="#i-pin"/></svg><span>Mis terrenos' + Pro.etiqueta() + '</span></button>' +
+      '<button data-o="terrenos"><svg class="ico"><use href="#i-pin"/></svg><span>Mis terrenos</span></button>' +
       '<button data-o="abrir"><svg class="ico"><use href="#i-archivo"/></svg><span>Abrir otro terreno</span></button>' +
       '<button data-o="respaldo"><svg class="ico"><use href="#i-guardar"/></svg><span>Guardar un respaldo (.json)</span></button>' +
       '<button data-o="nombre"><svg class="ico"><use href="#i-regla"/></svg><span>Cambiar el nombre</span></button>' +
@@ -328,7 +318,6 @@
   }
   var actualTemporal = null;
   function misTerrenos() {
-    if (!Pro.pedir('Guardar varios terrenos')) return;
     var l = lista();
     var c = TT.ventana(TT.cabecera('Mis terrenos') + '<ul class="lista">' + l.map(function (t, i) {
       return '<li' + (actual && t.id === actual.id ? ' class="sel"' : '') + '><span class="crece"><b>' + TT.esc(t.nombre || 'Sin nombre') + '</b><br><small class="num" translate="no">' +
@@ -418,6 +407,12 @@
   document.addEventListener('tt:pantalla', function (ev) { if (ev.detail === 'inicio') pintarReciente(); });
   pintarReciente();
 
-  window.MiTerreno = { abrirEnlace: abrirEnlace, leerArchivo: leerArchivo, get actual() { return actual; },
+  /** Desde "Tus trabajos": abre ese terreno guardado. */
+  function abrirGuardado(id) {
+    var t = lista().filter(function (x) { return String(x.id) === String(id); })[0];
+    if (!t) return;
+    actual = t; TT.guardar(CLAVE_ACTUAL, t.id); TT.ir('terreno');
+  }
+  window.MiTerreno = { abrir: abrirGuardado, abrirEnlace: abrirEnlace, leerArchivo: leerArchivo, get actual() { return actual; },
     vertices: vertices, nombre: function () { return actual ? actual.nombre : ''; } };
 })();

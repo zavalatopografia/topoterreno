@@ -1,7 +1,7 @@
 /*
  * Reporte de fotos en PDF (hoja carta), sin interfaz: recibe las fotos ya en JPEG con sus datos y regresa los bytes.
- *  - Básico (gratis): título, dos fotos por hoja con fecha, coordenada y nota. Para salir del apuro.
- *  - Completo (Pro): encabezado con el logo y los datos de la empresa, primera hoja con el croquis del terreno,
+ *  - Básico: título, dos fotos por hoja con fecha, coordenada y nota. Para salir del apuro.
+ *  - Completo: encabezado con el logo y los datos de la empresa, primera hoja con el croquis del terreno,
  *    su superficie y dónde se tomó cada foto (números), y luego las fotos con todos sus datos.
  * Ningún reporte pasa por plano: todos dicen "Aproximado, no es un plano oficial".
  * Sin interfaz, sin internet.

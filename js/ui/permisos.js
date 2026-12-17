@@ -91,7 +91,7 @@
       if (necesitaBrujula()) faltan.push('brujula');
       if (!faltan.length) { TT.guardar(CLAVE, true); return; }
       var QUE = {
-        ubicacion: ['i-pin', 'Ubicación', 'Para saber dónde estás en tu terreno, medir y trazar.'],
+        ubicacion: ['i-pin', 'Ubicación', 'Para saber dónde estás en tu terreno y medirlo.'],
         camara: ['i-camara', 'Cámara', 'Para leer el QR del plano, tomar fotos y medir con la cámara.'],
         brujula: ['i-flecha', 'Brújula', 'Para que la flecha apunte hacia la mojonera.']
       };

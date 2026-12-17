@@ -1,7 +1,7 @@
 /*
  * TopoTerreno · croquis (window.TT.croquis)
  * Dibuja en un canvas, con el norte de la cuadrícula arriba: el terreno (linderos en azul marino y su área en azul
- * tenue), las mojoneras (cuadritos), lo que se va midiendo, las esquinas por trazar, la posición propia (punto azul,
+ * tenue), las mojoneras (cuadritos), lo que se va midiendo, las partes de Dividir, la posición propia (punto azul,
  * círculo de precisión y flechita naranja hacia donde mira el teléfono) y la línea al objetivo.
  * Fondo claro tipo papel por omisión; la persona lo cambia a negro (como AutoCAD) con el botón de la luna.
  * Se mueve arrastrando y se acerca con dos dedos o con la rueda del ratón.
@@ -25,7 +25,10 @@
   };
   function tema() { return TEMAS[TT.ajustes().fondo === 'oscuro' ? 'oscuro' : 'claro']; }
 
-  var capas = { terreno: null, medicion: null, trazo: null, objetivo: null };
+  var capas = { terreno: null, medicion: null, objetivo: null, reparto: null };
+  // Partes de "Dividir terreno": tintes tenues de la misma paleta (azul, arena, gris verdoso…)
+  var TINTES = { claro: ['rgba(26,61,107,.13)', 'rgba(176,138,74,.16)', 'rgba(74,120,96,.14)', 'rgba(110,84,140,.12)', 'rgba(194,78,12,.10)', 'rgba(40,120,150,.13)'],
+    oscuro: ['rgba(127,176,240,.20)', 'rgba(220,180,110,.20)', 'rgba(120,190,150,.18)', 'rgba(180,150,220,.18)', 'rgba(242,106,27,.16)', 'rgba(90,180,210,.18)'] };
 
   function medir() {
     dpr = window.devicePixelRatio || 1;
@@ -56,8 +59,9 @@
     if (!hayVista) { if (!encuadrar(true) && p) { vista.e = p.e; vista.n = p.n; vista.s = 4; hayVista = true; } }
     if (seguir && p) { vista.e = p.e; vista.n = p.n; }
     rejilla(t);
+    if (capas.reparto && capas.reparto.partes) partesReparto(capas.reparto, t);
     if (capas.terreno) terreno(capas.terreno, t);
-    if (capas.trazo) trazo(capas.trazo, t);
+    if (capas.reparto) reparto(capas.reparto, t);
     if (capas.medicion) medicion(capas.medicion, t);
     if (capas.objetivo && p) objetivo(p, capas.objetivo, t);
     if (p) posicion(p, t);
@@ -82,6 +86,36 @@
     ctx.strokeStyle = t.tinta; ctx.lineWidth = 1.5; ctx.beginPath();
     ctx.moveTo(x, y - 4); ctx.lineTo(x, y); ctx.lineTo(x + px, y); ctx.lineTo(x + px, y - 4); ctx.stroke();
     texto(TT.num(d, d < 1 ? 1 : 0) + ' m', x + px + 6, y - 1, t, { alinear: 'left', sinFondo: true, tam: 11 });
+  }
+  function mismoLado(c, a, b) {
+    function igual(p, q) { return Math.abs(p.e - q.e) < 1e-6 && Math.abs(p.n - q.n) < 1e-6; }
+    return (igual(c.a, a) && igual(c.b, b)) || (igual(c.a, b) && igual(c.b, a));
+  }
+  /** Cota partida como en AutoCAD: afuera del lado, con marcas en la esquina, el punto y la otra esquina,
+   *  y la medida de cada tramo (de la esquina al punto y del punto a la otra esquina). */
+  function cota(c, centro, t) {
+    var qa = aPantalla(c.a), qp = aPantalla(c.p), qb = aPantalla(c.b);
+    var dx = qb.x - qa.x, dy = qb.y - qa.y, L = Math.hypot(dx, dy);
+    if (L < 20) return;
+    var nx = -dy / L, ny = dx / L, sep = 26;
+    if (centro) { var qc = aPantalla(centro); if ((qc.x - qa.x) * nx + (qc.y - qa.y) * ny > 0) { nx = -nx; ny = -ny; } }   // hacia afuera
+    function f(q, k) { return { x: q.x + nx * k, y: q.y + ny * k }; }
+    ctx.strokeStyle = t.hot; ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    var A = f(qa, sep), P = f(qp, sep), B = f(qb, sep);
+    ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y);
+    [qa, qp, qb].forEach(function (q) { var u = f(q, 6), w = f(q, sep + 7); ctx.moveTo(u.x, u.y); ctx.lineTo(w.x, w.y); });
+    ctx.stroke();
+    [[A, P, c.a, c.p], [P, B, c.p, c.b]].forEach(function (s) {
+      var d = Math.hypot(s[3].e - s[2].e, s[3].n - s[2].n);
+      if (d < 0.005 || Math.hypot(s[1].x - s[0].x, s[1].y - s[0].y) < 40) return;
+      texto(TT.num(d, 2) + ' m', (s[0].x + s[1].x) / 2, (s[0].y + s[1].y) / 2, t, { tam: 11, color: t.hot });
+    });
+  }
+  function largo(a, b, t, color) {   // el largo de una línea, a la mitad, si cabe
+    var qa = aPantalla(a), qb = aPantalla(b);
+    if (Math.hypot(qb.x - qa.x, qb.y - qa.y) < 46) return;
+    texto(TT.num(Math.hypot(b.e - a.e, b.n - a.n), 2) + ' m', (qa.x + qb.x) / 2, (qa.y + qb.y) / 2, t, { tam: 11, color: color });
   }
   function texto(s, x, y, t, o) {
     o = o || {};
@@ -163,14 +197,70 @@
   }
   function colorArea(c) { return c.length === 7 ? c + '22' : c; }
 
-  function trazo(tr, t) {
-    var v = tr.esquinas || [];
-    if (v.length >= 2) { ruta(v, v.length > 2); ctx.strokeStyle = t.linea; ctx.lineWidth = 1.6; ctx.setLineDash([7, 5]); ctx.stroke(); ctx.setLineDash([]); }
-    var centro = v.length >= 3 ? COGO.terreno.centroide(v) : v[0];
-    v.forEach(function (p, i) {
-      cuadrito(p, t, { relleno: p.marcada ? t.linea : null, anillo: tr.actual === i });
-      etiquetaFuera(p, centro, p.nombre || String(i + 1), t);
+  // Dividir terreno: debajo del terreno, el relleno de cada parte; encima, el frente, las líneas, las estacas y los números
+  function partesReparto(r, t) {
+    var tintes = TINTES[TT.ajustes().fondo === 'oscuro' ? 'oscuro' : 'claro'];
+    r.partes.forEach(function (p, k) {
+      if (p.vertices.length < 3) return;
+      ruta(p.vertices, true); ctx.fillStyle = tintes[k % tintes.length]; ctx.fill();
     });
+  }
+  function reparto(r, t) {
+    if (r.frente) {
+      ruta(r.frente, false); ctx.strokeStyle = t.hot; ctx.lineWidth = 4; ctx.stroke();
+      var fa = aPantalla(r.frente[0]), fb = aPantalla(r.frente[1]);
+      if (!r.lados) texto('calle', (fa.x + fb.x) / 2, (fa.y + fb.y) / 2, t, { tam: 11, color: t.hot });
+    }
+    if (r.lados && capas.terreno) {   // al escoger el frente: el largo de cada lado (encima de la línea del frente)
+      var v = capas.terreno.vertices;
+      v.forEach(function (a, i) {
+        var b = v[(i + 1) % v.length], qa = aPantalla(a), qb = aPantalla(b);
+        if (Math.hypot(qb.x - qa.x, qb.y - qa.y) < 46) return;
+        if ((r.cotas || []).some(function (c) { return mismoLado(c, a, b); })) return;   // ese lado lleva su cota partida
+        texto(TT.num(COGO.terreno.distancia(a, b), 2) + ' m', (qa.x + qb.x) / 2, (qa.y + qb.y) / 2, t, { tam: 11 });
+      });
+    }
+    (r.cortes || []).forEach(function (c) {
+      for (var i = 0; i + 1 < c.estacas.length; i += 2) {
+        ruta([c.estacas[i], c.estacas[i + 1]], false); ctx.strokeStyle = t.linea; ctx.lineWidth = 1.8; ctx.setLineDash([7, 5]); ctx.stroke(); ctx.setLineDash([]);
+        if (r.largoCortes) largo(c.estacas[i], c.estacas[i + 1], t, t.linea);
+      }
+    });
+    (r.partes || []).forEach(function (p) {
+      if (p.vertices.length < 3) return;
+      var c = aPantalla(COGO.terreno.centroide(p.vertices));
+      texto(String(p.numero), c.x, c.y - 8, t, { negrita: true, tam: 15, color: t.linea, sinFondo: true });
+      // la superficie solo si cabe en la parte (si no, se encima con la de al lado; la lista de abajo la dice)
+      var xs = p.vertices.map(function (q) { return aPantalla(q).x; }), ancho = Math.max.apply(null, xs) - Math.min.apply(null, xs);
+      var s = TT.miles(p.area, p.area >= 1000 ? 1 : 2) + ' m²';
+      ctx.font = '11px "IBM Plex Sans", system-ui, sans-serif';
+      if (ctx.measureText(s).width + 12 < ancho) texto(s, c.x, c.y + 10, t, { tam: 11 });
+    });
+    (r.cotas || []).forEach(function (c) { cota(c, capas.terreno ? COGO.terreno.centroide(capas.terreno.vertices) : null, t); });
+    if (r.guia) {   // el punto que se está poniendo (y la línea, si ya hay inicio), con sus medidas, para tantear
+      if (r.guia.a) {
+        ruta([r.guia.a, r.guia.b], false); ctx.strokeStyle = t.hot; ctx.lineWidth = 2; ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
+        largo(r.guia.a, r.guia.b, t, t.hot);
+      }
+      var qg = aPantalla(r.guia.b);
+      ctx.strokeStyle = t.hot; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(qg.x, qg.y, 8, 0, 2 * Math.PI); ctx.stroke();
+      if (r.guia.texto) texto(r.guia.texto, qg.x, qg.y + 22, t, { tam: 11, color: t.hot });
+    }
+    if (r.pendiente) {   // líneas a mano: el punto donde empieza la línea que se está trazando
+      var qp = aPantalla(r.pendiente);
+      if (r.pendiente.texto) texto(r.pendiente.texto, qp.x, qp.y - 22, t, { tam: 11, color: t.hot });
+      ctx.strokeStyle = t.hot; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(qp.x, qp.y, 10, 0, 2 * Math.PI); ctx.stroke();
+      ctx.fillStyle = t.hot; ctx.beginPath(); ctx.arc(qp.x, qp.y, 4, 0, 2 * Math.PI); ctx.fill();
+    }
+    if (r.estacas && capas.terreno) {
+      var centro = COGO.terreno.centroide(capas.terreno.vertices);
+      r.estacas.forEach(function (e) {
+        var q = aPantalla(e);
+        ctx.fillStyle = t.hot; ctx.beginPath(); ctx.arc(q.x, q.y, 5, 0, 2 * Math.PI); ctx.fill();
+        ctx.strokeStyle = t.fondo; ctx.lineWidth = 1.5; ctx.stroke();
+        etiquetaFuera(e, centro, e.nombre, t, t.hot);
+      });
+    }
   }
 
   function objetivo(p, o, t) {
@@ -200,7 +290,6 @@
     var l = [];
     if (capas.terreno) l = l.concat(capas.terreno.vertices || [], capas.terreno.extra || []);
     if (capas.medicion) l = l.concat(capas.medicion.puntos || []);
-    if (capas.trazo) l = l.concat(capas.trazo.esquinas || []);
     return l;
   }
   /** Encuadra todo lo dibujado. Regresa false si no hay nada. */
@@ -234,7 +323,7 @@
     margenAbajo = margenHoja + (lado ? lado.offsetHeight + 16 : 0);
     redibujar();
   }
-  function reiniciar() { hayVista = false; seguir = false; capas.terreno = capas.medicion = capas.trazo = capas.objetivo = null; }
+  function reiniciar() { hayVista = false; seguir = false; capas.terreno = capas.medicion = capas.objetivo = capas.reparto = null; }
 
   // ---------- tocar, arrastrar y acercar ----------
   var punteros = {}, arrastre = null, pellizco = null, movio = false;
@@ -242,20 +331,28 @@
     cv.setPointerCapture(ev.pointerId);
     punteros[ev.pointerId] = { x: ev.offsetX, y: ev.offsetY };
     var ids = Object.keys(punteros);
-    if (ids.length === 1) { arrastre = { x: ev.offsetX, y: ev.offsetY, e: vista.e, n: vista.n }; movio = false; }
+    if (ids.length === 1 && api.fijo && api.alArrastrar) {   // mapa fijo: el dedo pone el punto y lo desliza
+      arrastre = { fijo: true }; movio = false; api.alArrastrar(aTerreno(ev.offsetX, ev.offsetY), 'mover');
+    } else if (ids.length === 1) { arrastre = { x: ev.offsetX, y: ev.offsetY, e: vista.e, n: vista.n }; movio = false; }
     if (ids.length === 2) {
       var a = punteros[ids[0]], b = punteros[ids[1]];
       pellizco = { d: Math.hypot(a.x - b.x, a.y - b.y), s: vista.s, centro: aTerreno((a.x + b.x) / 2, (a.y + b.y) / 2) };
+      if (arrastre && arrastre.fijo && api.alArrastrar) api.alArrastrar(null, 'cancelar');   // con dos dedos se acerca
       arrastre = null; movio = true;
     }
   });
   cv.addEventListener('pointermove', function (ev) {
-    if (!punteros[ev.pointerId]) return;
+    if (!punteros[ev.pointerId]) {   // ratón sin apretar (en la PC): para ver la línea antes de ponerla
+      if (ev.pointerType === 'mouse' && api.alPasar) api.alPasar(aTerreno(ev.offsetX, ev.offsetY));
+      return;
+    }
     punteros[ev.pointerId] = { x: ev.offsetX, y: ev.offsetY };
     var ids = Object.keys(punteros);
     if (pellizco && ids.length === 2) {
       var a = punteros[ids[0]], b = punteros[ids[1]], d = Math.hypot(a.x - b.x, a.y - b.y);
       zoomEn(pellizco.centro, (a.x + b.x) / 2, (a.y + b.y) / 2, pellizco.s * d / pellizco.d);
+    } else if (arrastre && arrastre.fijo) {
+      if (api.alArrastrar) api.alArrastrar(aTerreno(ev.offsetX, ev.offsetY), 'mover');
     } else if (arrastre) {
       var dx = ev.offsetX - arrastre.x, dy = ev.offsetY - arrastre.y;
       if (Math.hypot(dx, dy) > 6) movio = true;
@@ -266,7 +363,9 @@
     var era = punteros[ev.pointerId];
     delete punteros[ev.pointerId];
     if (Object.keys(punteros).length < 2) pellizco = null;
-    if (arrastre && !movio && era && ev.type === 'pointerup') {
+    if (arrastre && arrastre.fijo && era) {
+      if (api.alArrastrar) api.alArrastrar(aTerreno(era.x, era.y), ev.type === 'pointerup' ? 'soltar' : 'cancelar');
+    } else if (arrastre && !movio && era && ev.type === 'pointerup') {
       var p = aTerreno(era.x, era.y);
       var y = ev.altKey && TT.prueba ? yo() : null;
       if (y) {
@@ -299,7 +398,6 @@
     }
     if (capas.terreno) revisa(capas.terreno.vertices, 'terreno');
     if (capas.medicion) revisa(capas.medicion.puntos, 'medicion');
-    if (capas.trazo) revisa(capas.trazo.esquinas, 'trazo');
     return mejor;
   }
 
@@ -310,7 +408,7 @@
   document.addEventListener('tt:pantalla', function (ev) { if (ev.detail === 'mapa') { medir(); ajustarMargen(); } });
 
   var api = {
-    capas: capas, zona: null, alTocar: null, sinYo: false,
+    capas: capas, zona: null, alTocar: null, alPasar: null, alArrastrar: null, fijo: false, sinYo: false,
     redibujar: redibujar, encuadrar: encuadrar, centrarYo: centrarYo, ajustarMargen: ajustarMargen, reiniciar: reiniciar,
     aPantalla: aPantalla, aTerreno: aTerreno, yo: yo
   };

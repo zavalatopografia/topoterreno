@@ -12,6 +12,20 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   var LISTA = [
+    { version: '2.0.0', fecha: '2026-12-17', cambios: [
+      'TopoTerreno ahora es gratis por completo: se quitó Pro. Sin pagos, sin límites y sin marcas de agua. Medir con la cámara, varios terrenos, la lista de mojoneras, el receptor RTK, los reportes con tu logo y Exportar son para todos.',
+      'Nuevo: Dividir terreno. Parte tu terreno en partes iguales o separa los m² que quieras (por ejemplo, para repartirlo o vender una parte).',
+      'Escoges el terreno (el de tu plano, uno que mediste o escribes frente y fondo), tocas el lado de la calle y ves el dibujo con cada parte y su superficie al momento.',
+      'Cada parte puede quedar con frente a la calle o una detrás de otra, y al separar m² escoges de qué lado. Si alguna parte se queda sin salida a la calle, te avisa.',
+      'Te dice dónde clavar cada estaca con una cinta: en qué lindero y a cuántos metros de qué esquina. Y lo puedes compartir en PDF.',
+      'En Dividir terreno puedes abrir tu plano de un archivo (KML de Google Earth, CSV, DXF o LandXML).',
+      'En Dividir terreno puedes trazar tú las líneas donde quieras, por ejemplo para ver los cuartos de una casa: con el mapa fijo deslizas el dedo y ves las medidas a cada mojonera.',
+      '"Medir" ahora se llama "Medir con GPS".',
+      'El inicio tiene dos partes, Funciones y Tus trabajos: toca la pestaña o desliza el dedo. En Tus trabajos están tus terrenos y mediciones guardadas.',
+      'Nueva opción Exportar: pasa tu terreno, lo que mediste o un archivo tuyo a CSV, DXF, LandXML, KML o GeoJSON.',
+      'El PDF de Dividir terreno sale sencillo o con tu logo y tus datos.',
+      'Se quitó Trazar. La app queda con lo que se usa: Medir, Dividir terreno y Medir con la cámara.'
+    ] },
     { version: '1.8.0', fecha: '2026-12-09', cambios: [
       'Medir: los botones para terminar ahora dicen qué hacen: "Terminar en la esquina 1" (corrige lo que el GPS se movió y te dice si salió bien) o "Terminar aquí" (más rápido, sin revisar).',
       'Medir: al final te dice en palabras si salió bien, regular o si mejor lo repites, y si las dos vueltas coinciden.'

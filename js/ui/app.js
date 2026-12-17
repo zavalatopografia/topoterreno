@@ -4,7 +4,7 @@
  * Todo lo que se guarda se queda en el teléfono (localStorage / IndexedDB): nada se manda a ningún servidor.
  *
  * Pantallas: 'inicio' (botones grandes), 'mapa' (croquis a pantalla completa con una hoja abajo, para Mi terreno,
- * Medir y Trazar) y 'fotos'. Cada función del croquis es un "modo" (TT.modo(id, {titulo, entrar, salir})).
+ * Medir y Dividir) y 'fotos'. Cada función del croquis es un "modo" (TT.modo(id, {titulo, entrar, salir})).
  * El botón Atrás del teléfono regresa al inicio (history.pushState).
  */
 (function () {
@@ -69,7 +69,7 @@
     if (modoActual && modos[modoActual] && modos[modoActual].salir) modos[modoActual].salir();
     modoActual = null;
   }
-  /** Abre una función. id = 'terreno' | 'medir' | 'trazar' | 'fotos'. */
+  /** Abre una función. id = 'terreno' | 'medir' | 'dividir' | 'fotos'. */
   function ir(id, opciones, sinHistoria) {
     salirModo();
     if (id === 'inicio') { mostrar('inicio'); return; }
@@ -178,7 +178,7 @@
       String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   }
 
-  // Modo de prueba (solo para probar en la PC): GPS simulado y Pro de prueba. Se activa con ?prueba en la dirección.
+  // Modo de prueba (solo para probar en la PC): GPS simulado. Se activa con ?prueba en la dirección.
   var prueba = /[?&]prueba\b/.test(location.search);
 
   // Aviso de todas las mediciones de la app

@@ -1,5 +1,5 @@
 /*
- * TopoTerreno · Conectar RTK (Pro) — window.RTK
+ * TopoTerreno · Conectar RTK — window.RTK
  * Lo más corto posible:
  *   1. "Conectar RTK" → tocar el receptor (los que ya están emparejados por Bluetooth).
  *   2. Correcciones: "Mi receptor ya las recibe" (radio, base propia o su módem) o "Por internet (NTRIP)": caster,
@@ -95,7 +95,6 @@
 
   /** Paso 1: el receptor. */
   function conectar() {
-    if (!Pro.pedir('Conectar un receptor RTK')) return;
     if (estado === 'conectado') return ventanaConectado();
     var lista = [];
     if (puente('btDispositivos')) { try { lista = JSON.parse(window.TopoAndroid.btDispositivos()) || []; } catch (e) { lista = []; } }
@@ -236,7 +235,7 @@
   // ---------- se conecta solo al abrir ----------
   function auto() {
     var c = cfg();
-    if (!c || !c.dispositivo || !c.correcciones || !Pro.activo()) return;
+    if (!c || !c.dispositivo || !c.correcciones) return;
     if (c.dispositivo.prueba) { if (TT.prueba) conectarA(c.dispositivo); return; }
     if (puente('btConectar')) conectarA(c.dispositivo);
   }

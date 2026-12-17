@@ -1,5 +1,5 @@
 /*
- * TopoTerreno · archivos que exporta: CSV, KML (Google Earth) y DXF (AutoCAD).
+ * TopoTerreno · archivos que exporta: CSV, KML (Google Earth), DXF (AutoCAD), LandXML (Civil 3D) y GeoJSON (SIG).
  * Igual que TopoPuntos: el CSV con encabezados Punto,Norte,Este,Elevacion,Descripcion (TopoPuntos y Civil 3D lo
  * leen); el DXF solo con la sección ENTITIES, puntos (POINT), números (TEXT) y el lindero (LWPOLYLINE cerrada),
  * en metros y coordenadas reales. Las coordenadas van con 3 decimales (mm) y nunca en notación científica.
@@ -88,5 +88,64 @@
     return L.join('\r\n') + '\r\n';
   }
 
-  return { csv: csv, kml: kml, dxf: dxf };
+  function areaDe(pol) { var a = 0, o = pol[0]; for (var i = 0; i < pol.length; i++) { var p = pol[i], q = pol[(i + 1) % pol.length]; a += (p.e - o.e) * (q.n - o.n) - (q.e - o.e) * (p.n - o.n); } return Math.abs(a) / 2; }
+
+  /**
+   * LandXML 1.2 (Civil 3D, Carlson, TBC): puntos (CgPoints, "Norte Este Elevación") y el terreno como parcela.
+   * @param {{nombre?, poligono?: {e, n}[], puntos?: {e, n, z?, nombre?, desc?}[], fecha?: Date}} op
+   */
+  function landxml(op) {
+    op = op || {};
+    var pol = op.poligono || [], pts = op.puntos || [];
+    revisar(pol.concat(pts));
+    var f = op.fecha || new Date(), dos = function (x) { return (x < 10 ? '0' : '') + x; };
+    var dia = f.getFullYear() + '-' + dos(f.getMonth() + 1) + '-' + dos(f.getDate()), hora = dos(f.getHours()) + ':' + dos(f.getMinutes()) + ':' + dos(f.getSeconds());
+    var L = ['<?xml version="1.0" encoding="UTF-8"?>',
+      '<LandXML xmlns="http://www.landxml.org/schema/LandXML-1.2" version="1.2" date="' + dia + '" time="' + hora + '">',
+      '  <Units><Metric areaUnit="squareMeter" linearUnit="meter" volumeUnit="cubicMeter" temperatureUnit="celsius" pressureUnit="milliBars" angularUnit="decimal degrees" directionUnit="decimal degrees"/></Units>',
+      '  <Project name="' + xml(op.nombre || 'Terreno') + '"/>',
+      '  <Application name="TopoTerreno" manufacturer="Zavala Topografía"/>'];
+    if (pts.length) {
+      L.push('  <CgPoints>');
+      pts.forEach(function (p, i) {
+        L.push('    <CgPoint name="' + xml(p.nombre || i + 1) + '"' + (p.desc ? ' desc="' + xml(p.desc) + '"' : '') + '>' + f3(p.n) + ' ' + f3(p.e) + (Number.isFinite(p.z) ? ' ' + f3(p.z) : '') + '</CgPoint>');
+      });
+      L.push('  </CgPoints>');
+    }
+    if (pol.length >= 3) {
+      L.push('  <Parcels>', '    <Parcel name="' + xml(op.nombre || 'Terreno') + '" area="' + f3(areaDe(pol)) + '">', '      <CoordGeom>');
+      pol.forEach(function (p, i) { var q = pol[(i + 1) % pol.length]; L.push('        <Line><Start>' + f3(p.n) + ' ' + f3(p.e) + '</Start><End>' + f3(q.n) + ' ' + f3(q.e) + '</End></Line>'); });
+      L.push('      </CoordGeom>', '    </Parcel>', '  </Parcels>');
+    }
+    L.push('</LandXML>');
+    return L.join('\n') + '\n';
+  }
+
+  /**
+   * GeoJSON (RFC 7946: longitud, latitud en WGS84) para QGIS, ArcGIS y mapas web. Necesita la zona, como el KML.
+   * @param {{nombre?, zona, hemisferio, poligono?: {e, n}[], puntos?: {e, n, z?, nombre?, desc?}[]}} op
+   */
+  function geojson(op) {
+    op = op || {};
+    if (!(op.zona >= 1 && op.zona <= 60) || (op.hemisferio !== 'N' && op.hemisferio !== 'S')) {
+      throw new Error('Para GeoJSON hace falta la zona UTM con su hemisferio (por ejemplo 15N o 19S).');
+    }
+    var pol = op.poligono || [], pts = op.puntos || [];
+    revisar(pol.concat(pts));
+    function geo(p) { var g = utm.utmAGeograficas(p.e, p.n, op.zona, op.hemisferio); return [Number(f9(g.lon)), Number(f9(g.lat))]; }
+    var fs = [];
+    if (pol.length >= 3) {
+      var anillo = pol.map(geo); anillo.push(anillo[0]);
+      if (areaFirmadaGeo(anillo) < 0) anillo.reverse();   // RFC 7946: el contorno exterior va contra las manecillas
+      fs.push({ type: 'Feature', properties: { nombre: op.nombre || 'Terreno', superficie_m2: Number(f3(areaDe(pol))) }, geometry: { type: 'Polygon', coordinates: [anillo] } });
+    }
+    pts.forEach(function (p, i) {
+      var c = geo(p); if (Number.isFinite(p.z)) c.push(Number(f3(p.z)));
+      fs.push({ type: 'Feature', properties: { nombre: String(p.nombre || i + 1), descripcion: p.desc || '' }, geometry: { type: 'Point', coordinates: c } });
+    });
+    return JSON.stringify({ type: 'FeatureCollection', name: op.nombre || 'Terreno', features: fs }, null, 1) + '\n';
+  }
+  function areaFirmadaGeo(a) { var s = 0; for (var i = 0; i + 1 < a.length; i++) s += a[i][0] * a[i + 1][1] - a[i + 1][0] * a[i][1]; return s / 2; }
+
+  return { csv: csv, kml: kml, dxf: dxf, landxml: landxml, geojson: geojson };
 });

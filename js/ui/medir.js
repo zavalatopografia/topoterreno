@@ -15,19 +15,18 @@
  *  - "Terminar en la esquina 1": al terminar se mide otra vez la esquina 1 y lo que el GPS se movió mientras medías se
  *    reparte según la hora de cada esquina; Caminando hace lo mismo si terminas en el inicio;
  *  - "Dar otra vuelta": se mide cada esquina otra vez (con su cierre), se promedian y se dice cuánto difieren.
- * Con un receptor RTK (Pro) los mismos botones dan centímetros. Exportar CSV es gratis; KML y DXF son Pro.
+ * Con un receptor RTK los mismos botones dan centímetros.
  */
 (function () {
   'use strict';
   var COGO = window.COGO, T = COGO.terreno;
   var CLAVE = 'topoterreno-medir-actual', CLAVE_REG = 'topoterreno-mediciones', CLAVE_TIEMPO = 'topoterreno-tiempo-punto';
-  // Tiempo que se queda quieto en cada punto promediando el GPS. Gratis: estos; Pro: cualquiera ("Otro").
+  // Tiempo que se queda quieto en cada punto promediando el GPS: estos o cualquiera ("Otro").
   // Con el teléfono, 5 lecturas seguidas traen casi el mismo error: el promedio mejora de verdad de 30 s a 1–2 min.
   var TIEMPOS = [5, 10, 15, 30, 60];
   function tiempo() {
     var t = TT.leer(CLAVE_TIEMPO, 5);
     if (!Number.isFinite(t) || t < 1) t = 5;
-    if (TIEMPOS.indexOf(t) < 0 && !(window.Pro && Pro.activo())) t = 5;   // sin Pro vuelve a los de la lista
     return t;
   }
   function textoTiempo(t) { return t < 60 ? t + ' s' : t % 60 ? Math.floor(t / 60) + ' min ' + (t % 60) + ' s' : (t / 60) + ' min'; }
@@ -37,7 +36,7 @@
       '<small class="discreto">Más tiempo, más preciso</small></div>' +
       '<div class="pestanas" role="tablist" style="margin-top:4px">' + TIEMPOS.map(function (k) {
         return '<button role="tab" data-tiempo="' + k + '" aria-selected="' + (k === t) + '" translate="no">' + textoTiempo(k) + '</button>';
-      }).join('') + '<button role="tab" data-tiempo="otro" aria-selected="' + otro + '">' + (otro ? '<span translate="no">' + textoTiempo(t) + '</span>' : 'Otro' + Pro.etiqueta()) + '</button></div></div>';
+      }).join('') + '<button role="tab" data-tiempo="otro" aria-selected="' + otro + '">' + (otro ? '<span translate="no">' + textoTiempo(t) + '</span>' : 'Otro') + '</button></div></div>';
   }
   var m = nueva('esquinas');
   var caminar = null;
@@ -276,7 +275,6 @@
     c.querySelectorAll('[data-tiempo]').forEach(function (b) {
       b.onclick = function () {
         if (b.dataset.tiempo !== 'otro') { TT.guardar(CLAVE_TIEMPO, +b.dataset.tiempo); render(); return; }
-        if (!Pro.pedir('Escoger cualquier tiempo en cada punto')) return;
         var v = prompt('¿Cuántos segundos en cada punto? (de 1 a 3600)', String(tiempo()));
         var k = Math.round(parseFloat(String(v || '').replace(',', '.')));
         if (Number.isFinite(k) && k >= 1 && k <= 3600) { TT.guardar(CLAVE_TIEMPO, k); render(); }
@@ -535,25 +533,10 @@
 
   // ---------- exportar y guardar ----------
   function nombres() { return m.puntos.map(function (p) { return { e: p.e, n: p.n, z: p.z, nombre: p.nombre }; }); }
-  function exportar() {
-    var georef = m.tipo !== 'cinta' && m.zona;
-    var c = TT.ventana(TT.cabecera('Exportar') +
-      '<div class="menu-lista">' +
-      '<button data-x="csv"><svg class="ico"><use href="#i-archivo"/></svg><span><b>CSV</b><br><small class="discreto">Puntos para Excel, TopoPuntos o Civil 3D</small></span></button>' +
-      (georef ? '<button data-x="kml"><svg class="ico"><use href="#i-pin"/></svg><span><b>KML' + Pro.etiqueta() + '</b><br><small class="discreto">Para ver el terreno en Google Earth</small></span></button>' : '') +
-      '<button data-x="dxf"><svg class="ico"><use href="#i-regla"/></svg><span><b>DXF' + Pro.etiqueta() + '</b><br><small class="discreto">Para AutoCAD y Civil 3D' + (georef ? ' (UTM zona ' + m.zona.zona + m.zona.hemisferio + ')' : ' (coordenadas del croquis)') + '</small></span></button>' +
-      '</div>');
-    c.querySelectorAll('[data-x]').forEach(function (b) {
-      b.onclick = function () {
-        var x = b.dataset.x, pol = puntosEnOrden().map(function (p) { return { e: p.e, n: p.n }; });
-        try {
-          if (x === 'csv') TT.compartirArchivo(TT.nombreArchivo('medicion', 'csv'), TTLIB.exportar.csv(nombres()), 'text/csv');
-          if (x === 'kml') { if (!Pro.pedir('Exportar a KML')) return; TT.compartirArchivo(TT.nombreArchivo('medicion', 'kml'), TTLIB.exportar.kml({ nombre: 'Medición', zona: m.zona.zona, hemisferio: m.zona.hemisferio, poligono: pol, puntos: nombres() }), 'application/vnd.google-earth.kml+xml'); }
-          if (x === 'dxf') { if (!Pro.pedir('Exportar a DXF')) return; TT.compartirArchivo(TT.nombreArchivo('medicion', 'dxf'), TTLIB.exportar.dxf({ poligono: pol, puntos: nombres(), cerrado: m.cerrada }), 'application/dxf'); }
-          TT.cerrarVentana();
-        } catch (e) { TT.aviso(e.message, 6000); }
-      };
-    });
+  function exportar() {   // la opción Exportar del inicio, con lo que se midió
+    var v = puntosEnOrden().map(function (p, k) { return { e: p.e, n: p.n, z: p.z, etiqueta: p.nombre || String(k + 1) }; });
+    var cinta = m.tipo === 'cinta';
+    Exportar.con({ tipo: 'medicion', nombre: 'Medición', vertices: v, cerrada: !!m.cerrada, zona: cinta ? null : m.zona, gps: !cinta, local: cinta });
   }
   function guardarRegistro() {
     var pts = puntosEnOrden();
@@ -575,7 +558,7 @@
   document.addEventListener('tt:ajustes', function () { if (TT.modoActual === 'medir') render(); });
 
   TT.modo('medir', {
-    titulo: 'Medir',
+    titulo: 'Medir con GPS',
     entrar: function () {
       var g = TT.leer(CLAVE, null);
       if (g && g.tipo) m = g;
