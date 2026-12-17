@@ -37,7 +37,9 @@
       errorGps = '';
       // accuracy: Chrome pasa tal cual la de Android, que es el radio con 68 % de confianza → σ ≈ radio / 1.51
       avisar({ lat: g.coords.latitude, lon: g.coords.longitude, alt: g.coords.altitude, precision: g.coords.accuracy,
-        sigma: COGO.gps.sigmaDePrecision(g.coords.accuracy), calidad: 'telefono', fuente: 'telefono', hora: g.timestamp || Date.now() });
+        sigma: COGO.gps.sigmaDePrecision(g.coords.accuracy), calidad: 'telefono', fuente: 'telefono', hora: g.timestamp || Date.now(),
+        // velocidad (m/s) del efecto Doppler: exacta aunque la posición yerre metros (sirve para quitar saltos)
+        velocidad: Number.isFinite(g.coords.speed) ? g.coords.speed : null });
     }, function (e) {
       if (e.code === 1) faltaPermiso();
       errorGps = e.code === 1 ? 'Falta el permiso de ubicación.' :

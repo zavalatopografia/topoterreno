@@ -75,6 +75,7 @@
     var lista = '<ul class="lista">' + filas.join('') + '</ul>';
     return abierta ? lista : '<details class="lados"><summary>Lados (' + filas.length + ')</summary>' + lista + '</details>';
   }
+  function largoAbierto() { var p = puntosEnOrden(), s = 0; for (var i = 1; i < p.length; i++) s += T.distancia(p[i - 1], p[i]); return s; }
   function sigmaMax() { return m.puntos.reduce(function (s, p) { return Math.max(s, p.sigma || 0); }, 0); }
 
   /**
@@ -200,16 +201,17 @@
           '<button class="btn" id="m-guardar"><svg class="ico ch"><use href="#i-guardar"/></svg>Guardar</button>' +
           '<button class="btn" id="m-nueva">Nueva</button></div>';
       } else if (m.abierta) {
-        h += '<h2 style="margin-top:10px">' + n + ' puntos</h2><p class="sub">Distancias de uno a otro.</p>' + libreta(true) +
+        h += '<h2 style="margin-top:10px">' + n + ' puntos</h2>' + (n >= 2 ? '<div class="resultado" translate="no"><b class="num">' + TT.metros(largoAbierto()) + '</b><small>Largo total</small></div>' : '') +
+          '<p class="sub">Distancias de uno a otro.</p>' + libreta(true) +
           '<div class="acciones"><button class="btn" id="m-armar"><svg class="ico ch"><use href="#i-unir"/></svg>Armar figura</button>' +
           '<button class="btn principal" id="m-seguir">Seguir midiendo</button></div>';
       } else if (m.tipo === 'caminando') {
         var cada = pasoCaminata();
-        h += '<div class="fila" style="margin-top:10px;justify-content:space-between"><h2>' + (caminar ? 'Caminando… ' + n + (n === 1 ? ' punto' : ' puntos') : 'Rodea el terreno caminando') + '</h2>' +
+        h += '<div class="fila" style="margin-top:10px;justify-content:space-between"><h2>' + (caminar ? 'Midiendo… ' + n + (n === 1 ? ' punto' : ' puntos') : 'Rodea el terreno') + '</h2>' +
           (n >= 3 ? '<span class="num" style="color:var(--res-strong);font-weight:600" translate="no">≈ ' + TT.miles(T.superficie(m.puntos), 1) + ' m²</span>' : '') + '</div>' +
           '<p class="sub">' + (caminar ? 'Se guarda un punto cada ' + cada + ' que avanzas' + (n ? ' (<span id="m-falta" translate="no">' + faltaTexto() + '</span>)' : '') +
             '. En cada esquina toca Tomar punto aquí. Al volver al inicio toca Terminar.' :
-            'Párate en una esquina y toca Empezar. Se guarda un punto cada ' + cada + ' que avanzas, y puedes tomar uno cuando quieras.') + '</p>' +
+            'Párate en una esquina y toca Empezar. Ve por la orilla caminando, o despacio en cuatrimoto, tractor o camioneta: se guarda un punto cada ' + cada + ' que avanzas, y puedes tomar uno cuando quieras.') + '</p>' +
           (caminar ? '' : preparando()) +
           '<div class="acciones">' + (caminar ? '<button class="btn" id="m-foto"><svg class="ico ch"><use href="#i-camara"/></svg>Foto</button><button class="btn" id="m-aqui"><svg class="ico ch"><use href="#i-mas"/></svg>Tomar punto aquí</button><button class="btn principal" id="m-terminar">Terminar</button>' :
             (n ? '<button class="btn" id="m-borrar">Borrar</button>' : '') + '<button class="btn principal" id="m-empezar">Empezar</button>') + '</div>';
@@ -435,8 +437,8 @@
       var p = ev.detail; if (!p) return;
       var u = TT.pos.utm(p, m.zona && m.zona.zona, m.zona && m.zona.hemisferio);
       if (p.calidad === 'telefono') {
-        // sin saltos: ni precisión mucho peor que la de la caminata, ni "correr" a más de 4 m/s
-        var q = { e: u.e, n: u.n, t: p.hora || Date.now(), precision: p.precision };
+        // sin saltos: ni precisión mucho peor que la del recorrido, ni avanzar más rápido de lo que dice la velocidad del GPS
+        var q = { e: u.e, n: u.n, t: p.hora || Date.now(), precision: p.precision, velocidad: p.velocidad };
         if (!COGO.gps.aceptarCaminando(q, aceptada, precisiones)) return;
         aceptada = q; precisiones.push(p.precision); if (precisiones.length > 60) precisiones.shift();
       }

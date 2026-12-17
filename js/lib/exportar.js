@@ -34,8 +34,10 @@
   }
 
   /**
-   * @param {{nombre?, zona, hemisferio, poligono?: {e, n, nombre?}[], puntos?: {e, n, nombre?, desc?}[], descripcion?}} op
+   * @param {{nombre?, zona, hemisferio, poligono?: {e, n, nombre?}[], cerrado?: boolean, puntos?: {e, n, nombre?, desc?}[], descripcion?,
+   *   fotos?: {archivo, lat, lon, titulo, texto?}[]}} op
    *   Las coordenadas UTM deben estar en un marco compatible con el GPS (KML es WGS84).
+   *   fotos (para el KMZ): cada una como un punto con su imagen en el globo; archivo = ruta dentro del KMZ (files/foto-1.jpg).
    */
   function kml(op) {
     op = op || {};
@@ -46,22 +48,40 @@
     revisar(pol.concat(pts));
     function geo(p) { var g = utm.utmAGeograficas(p.e, p.n, op.zona, op.hemisferio); return f9(g.lon) + ',' + f9(g.lat); }
     var partes = [];
-    if (pol.length >= 3) {
+    if (pol.length >= 3 && op.cerrado !== false) {
       partes.push('    <Placemark><name>' + xml(op.nombre || 'Terreno') + '</name><styleUrl>#terreno</styleUrl><Polygon><outerBoundaryIs><LinearRing><coordinates>' +
         pol.concat([pol[0]]).map(geo).join(' ') + '</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>');
-    } else if (pol.length === 2) {
+    } else if (pol.length >= 2) {
       partes.push('    <Placemark><name>' + xml(op.nombre || 'Línea') + '</name><styleUrl>#terreno</styleUrl><LineString><coordinates>' + pol.map(geo).join(' ') + '</coordinates></LineString></Placemark>');
     }
     pts.forEach(function (p, i) {
       partes.push('    <Placemark><name>' + xml(p.nombre || i + 1) + '</name>' + (p.desc ? '<description>' + xml(p.desc) + '</description>' : '') +
         '<styleUrl>#punto</styleUrl><Point><coordinates>' + geo(p) + '</coordinates></Point></Placemark>');
     });
+    (op.fotos || []).forEach(function (f) {
+      if (!Number.isFinite(f.lat) || !Number.isFinite(f.lon)) return;
+      var html = '<img src="' + f.archivo + '" width="480"><br>' + xml(f.titulo || '') + (f.texto ? '<br>' + xml(f.texto) : '');
+      partes.push('    <Placemark><name>' + xml(f.titulo || 'Foto') + '</name><description>' + xml(html) + '</description>' +
+        '<styleUrl>#foto</styleUrl><Point><coordinates>' + f9(f.lon) + ',' + f9(f.lat) + '</coordinates></Point></Placemark>');
+    });
     return '<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n  <Document>\n' +
       '    <name>' + xml(op.nombre || 'Terreno') + '</name>\n' +
       '    <description>' + xml((op.descripcion ? op.descripcion + ' · ' : '') + 'Exportado con TopoTerreno desde UTM zona ' + op.zona + op.hemisferio + '.') + '</description>\n' +
       '    <Style id="terreno"><LineStyle><color>ff6b3d1a</color><width>2</width></LineStyle><PolyStyle><color>336b3d1a</color></PolyStyle></Style>\n' +
       '    <Style id="punto"><IconStyle><scale>0.8</scale></IconStyle><LabelStyle><scale>0.8</scale></LabelStyle></Style>\n' +
+      (op.fotos && op.fotos.length ? '    <Style id="foto"><IconStyle><color>ff0d4fc2</color><scale>0.9</scale></IconStyle><LabelStyle><scale>0</scale></LabelStyle></Style>\n' : '') +
       partes.join('\n') + '\n  </Document>\n</kml>\n';
+  }
+
+  /**
+   * KMZ (el KML comprimido, como lo guarda Google Earth): doc.kml primero y las fotos en files/.
+   * @param {object} op  lo mismo que kml(op); cada foto trae además jpeg: Uint8Array
+   * @returns {{nombre, datos: Uint8Array}[]}  los archivos para meterlos en el .zip
+   */
+  function kmz(op) {
+    var txt = kml(op), enc = typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(txt) : new Uint8Array(Buffer.from(txt, 'utf8'));
+    return [{ nombre: 'doc.kml', datos: enc }].concat((op.fotos || []).filter(function (f) { return f.jpeg && Number.isFinite(f.lat) && Number.isFinite(f.lon); })
+      .map(function (f) { return { nombre: f.archivo, datos: f.jpeg }; }));
   }
 
   /** @param {{poligono?: {e, n}[], cerrado?: boolean, puntos?: {e, n, z?, nombre?}[], altoTexto?: number}} op */
@@ -145,7 +165,36 @@
     });
     return JSON.stringify({ type: 'FeatureCollection', name: op.nombre || 'Terreno', features: fs }, null, 1) + '\n';
   }
+  /**
+   * GPX 1.1 (topografix.com/GPX/1/1) para GPS de mano (Garmin y otros), Strava, OsmAnd y casi cualquier app de mapas:
+   * cada punto como waypoint y el contorno como track (cerrado si es terreno). WGS84, como el KML: necesita la zona.
+   * @param {{nombre?, zona, hemisferio, poligono?: {e, n}[], cerrado?, puntos?: {e, n, z?, nombre?, desc?}[]}} op
+   */
+  function gpx(op) {
+    op = op || {};
+    if (!(op.zona >= 1 && op.zona <= 60) || (op.hemisferio !== 'N' && op.hemisferio !== 'S')) {
+      throw new Error('Para GPX hace falta la zona UTM con su hemisferio (por ejemplo 15N o 19S).');
+    }
+    var pol = op.poligono || [], pts = op.puntos || [];
+    revisar(pol.concat(pts));
+    function lat(p) { var g = utm.utmAGeograficas(p.e, p.n, op.zona, op.hemisferio); return 'lat="' + f9(g.lat) + '" lon="' + f9(g.lon) + '"'; }
+    var l = ['<?xml version="1.0" encoding="UTF-8"?>',
+      '<gpx version="1.1" creator="TopoTerreno" xmlns="http://www.topografix.com/GPX/1/1">',
+      '  <metadata><name>' + xml(op.nombre || 'Terreno') + '</name></metadata>'];
+    pts.forEach(function (p, i) {
+      l.push('  <wpt ' + lat(p) + '>' + (Number.isFinite(p.z) ? '<ele>' + f3(p.z) + '</ele>' : '') + '<name>' + xml(p.nombre || i + 1) + '</name>' +
+        (p.desc ? '<desc>' + xml(p.desc) + '</desc>' : '') + '</wpt>');
+    });
+    if (pol.length >= 2) {
+      var linea = pol.length >= 3 && op.cerrado !== false ? pol.concat([pol[0]]) : pol;
+      l.push('  <trk><name>' + xml(op.nombre || 'Terreno') + '</name><trkseg>');
+      linea.forEach(function (p) { l.push('    <trkpt ' + lat(p) + '/>'); });
+      l.push('  </trkseg></trk>');
+    }
+    l.push('</gpx>');
+    return l.join('\n') + '\n';
+  }
   function areaFirmadaGeo(a) { var s = 0; for (var i = 0; i + 1 < a.length; i++) s += a[i][0] * a[i + 1][1] - a[i + 1][0] * a[i][1]; return s / 2; }
 
-  return { csv: csv, kml: kml, dxf: dxf, landxml: landxml, geojson: geojson };
+  return { csv: csv, kml: kml, kmz: kmz, dxf: dxf, landxml: landxml, geojson: geojson, gpx: gpx };
 });

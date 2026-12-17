@@ -309,7 +309,9 @@
     },
     salir: function () {}
   });
-  window.Fotos = { tomarRapida: tomarRapida, cuantas: function () { return cargar().then(function () { return lista.length; }); }, _sellar: sellar, _datosAhora: datosAhora };
+  window.Fotos = { tomarRapida: tomarRapida, cuantas: function () { return cargar().then(function () { return lista.length; }); }, _sellar: sellar, _datosAhora: datosAhora,
+    /** Para Exportar (KMZ con fotos): todas las fotos guardadas, con sus datos, su JPEG y un nombre de archivo. */
+    todas: function () { return cargar().then(function () { return lista.map(function (f) { return { datos: f.datos, blob: f.blob, nombre: nombreFoto(f) }; }); }); } };
   // Para otros reportes (Dividir): los mismos datos de la empresa
   window.Empresa = {
     pedir: function (listo, boton) { empresa(listo, boton); },

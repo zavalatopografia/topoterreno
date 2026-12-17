@@ -12,6 +12,25 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
   var LISTA = [
+    { version: '2.1.0', fecha: '2026-12-17', cambios: [
+      'Medir con la cámara ahora tiene 9 herramientas: Distancia, Área, Altura, Ángulo, Volumen, Camino, Qué tan lejos, Regla en pantalla y Altura de lejos.',
+      'Dentro de la cámara cambias de herramienta con la barra de abajo, sin salir ni volver a calibrar.',
+      'Altura: pon un punto en el piso y apunta a la punta. Sirve para puertas, muros y también postes o árboles cercanos.',
+      'Ángulo: toca la esquina y un punto en cada lado, y te dice si está a escuadra.',
+      'Volumen: marca la base y sube la vista hasta la orilla de arriba, o escribe el espesor (para un colado). Sale en m³ y en litros.',
+      'Camino: mide un recorrido por varios puntos y te da el total.',
+      'Si mides lo mismo 2 o 3 veces, la app lo reconoce y saca el promedio sola.',
+      'Al terminar ves el croquis de cada figura con sus medidas y las esquinas a escuadra; lo puedes copiar, compartir como imagen o guardar en Tus trabajos.',
+      'Regla en pantalla: para cosas chicas, en centímetros y pulgadas. Se calibra una vez con una tarjeta de banco o credencial.',
+      'Altura de lejos: la altura de un árbol, un poste o una casa apuntando a la base y a la punta. Sirve en cualquier teléfono, aunque no tenga realidad aumentada.',
+      'Medir con GPS caminando ahora sirve también en cuatrimoto, tractor o camioneta: usa la velocidad del GPS para quitar los saltos.',
+      'Medir con GPS: en una línea abierta ahora sale el largo total.',
+      'Exportar: reporte del terreno en PDF con el dibujo y sus medidas, superficie en m² y hectáreas, perímetro, rumbo y distancia de cada lado y coordenadas (UTM y latitud y longitud). Con tu logo si lo pusiste en Fotos.',
+      'Exportar: nuevos formatos GPX (para llegar a las esquinas con un GPS de mano) y Shapefile (QGIS, ArcGIS y catastro, con superficie y perímetro; con su sistema de coordenadas cuando se sabe el marco).',
+      'Exportar: KMZ con fotos, para ver en Google Earth el terreno y las fotos que tomaste ahí, cada una en su lugar.',
+      'Exportar: el KML de una línea abierta ya no se dibuja como terreno cerrado.',
+      'Exportar: los formatos van agrupados por para qué sirven: ver o imprimir, programas de topografía y mapas.'
+    ] },
     { version: '2.0.0', fecha: '2026-12-17', cambios: [
       'TopoTerreno ahora es gratis por completo: se quitó Pro. Sin pagos, sin límites y sin marcas de agua. Medir con la cámara, varios terrenos, la lista de mojoneras, el receptor RTK, los reportes con tu logo y Exportar son para todos.',
       'Nuevo: Dividir terreno. Parte tu terreno en partes iguales o separa los m² que quieras (por ejemplo, para repartirlo o vender una parte).',

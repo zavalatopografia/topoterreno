@@ -21,6 +21,11 @@
  *    "puente browniano"). Es como repartir el error de cierre de una poligonal, pero por tiempo.
  *  - Dar otra vuelta: cada esquina queda con dos medidas de momentos distintos; se promedian y su diferencia dice qué
  *    tan confiables son.
+ *  - Caminando o en vehículo: los saltos se quitan con la velocidad Doppler del GPS (exacta a cm/s en los teléfonos
+ *    aunque la posición yerre metros).
+ *  - Se probó (2026-12-17) "lados rectos": ajustar cada lindero con todos los puntos caminados y poner la esquina en el
+ *    cruce. En simulación solo ayuda si cada lectura brinca mucho; con el error que cambia despacio (el normal del
+ *    teléfono) sale igual o peor que el cierre en la esquina 1. No se usa.
  *
  * Coordenadas en metros: e = Este, n = Norte. Tiempos (t) en milisegundos.
  * Sin interfaz, sin internet.
@@ -193,8 +198,12 @@
   }
 
   /**
-   * Caminando: ¿se acepta esta posición? Se quitan las de precisión mucho peor que las de la caminata y las que
-   * implican correr (más de 4 m/s desde la última aceptada).
+   * Caminando o en vehículo: ¿se acepta esta posición? Se quitan las de precisión mucho peor que las del recorrido y
+   * los saltos: avanzar más rápido de lo que se puede.
+   * Qué tan rápido se puede: si el GPS da la velocidad (p.velocidad, m/s), sale del efecto Doppler de los satélites,
+   * que en los teléfonos es exacta a centímetros por segundo aunque la posición yerre metros; se permite 1.5 veces la
+   * mayor de las dos más 2 m/s (caminando ≈ 4 m/s, quieto 2 m/s, en camioneta a 36 km/h 17 m/s). Sin velocidad,
+   * 4 m/s (caminar).
    */
   function aceptarCaminando(p, ultima, precisiones, opc) {
     opc = opc || {};
@@ -202,8 +211,10 @@
     if (!p || !num(p.e) || !num(p.n) || !num(p.precision)) return false;
     if (precisiones && precisiones.length >= 5 && p.precision > 2 * mediana(precisiones)) return false;
     if (ultima && num(ultima.t) && num(p.t) && p.t > ultima.t) {
+      var vs = [p.velocidad, ultima.velocidad].filter(function (x) { return num(x) && x >= 0; });
+      var lim = vs.length ? 1.5 * Math.max.apply(null, vs) + 2 : vmax;
       var v = Math.hypot(p.e - ultima.e, p.n - ultima.n) / ((p.t - ultima.t) / 1000);
-      if (v > vmax) return false;
+      if (v > lim) return false;
     }
     return true;
   }
