@@ -171,8 +171,15 @@
 
   // ---------- ajustes ----------
   var CLAVE_AJUSTES = 'topoterreno-ajustes';
-  function ajustes() { return Object.assign({ fondo: 'claro', unidadLocal: null, unidadExtra: null, declinacion: null }, leer(CLAVE_AJUSTES, {})); }
-  function cambiarAjustes(cambios) { var a = Object.assign(ajustes(), cambios); guardar(CLAVE_AJUSTES, a); document.dispatchEvent(new CustomEvent('tt:ajustes', { detail: a })); return a; }
+  // El croquis los pide en cada dibujo (60 veces por segundo al moverlo): se leen del teléfono una vez y se recuerdan.
+  var ajustesMem = null;
+  function ajustes() {
+    if (!ajustesMem) ajustesMem = Object.assign({ fondo: 'claro', unidadLocal: null, unidadExtra: null, declinacion: null }, leer(CLAVE_AJUSTES, {}));
+    return Object.assign({}, ajustesMem);
+  }
+  function cambiarAjustes(cambios) { var a = Object.assign(ajustes(), cambios); guardar(CLAVE_AJUSTES, a); ajustesMem = Object.assign({}, a); document.dispatchEvent(new CustomEvent('tt:ajustes', { detail: a })); return a; }
+  // si se cambian en otra pestaña con la app abierta
+  window.addEventListener('storage', function (ev) { if (ev.key === CLAVE_AJUSTES || ev.key == null) ajustesMem = null; });
 
   // ---------- compartir o guardar un archivo ----------
   // En Android lo hará el puente (TopoAndroid.compartir); en el teléfono, el menú de compartir del sistema
@@ -207,6 +214,30 @@
       String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
   }
 
+  // ---------- pantalla encendida ----------
+  // Mientras se mide caminando o se va a una mojonera, la pantalla no se apaga (como las apps de medir con GPS): con la
+  // pantalla apagada el navegador deja de dar la ubicación y se perderían puntos. Se pide por motivo y se suelta cuando
+  // ningún motivo la necesita. Al salir de la app el teléfono la suelta solo; al volver se pide otra vez.
+  var motivosEncendida = {}, candado = null;
+  function pantallaEncendida(motivo, si) {
+    if (si) motivosEncendida[motivo] = true; else delete motivosEncendida[motivo];
+    revisarCandado();
+  }
+  function revisarCandado() {
+    var hace = Object.keys(motivosEncendida).length > 0;
+    if (hace && !candado && document.visibilityState === 'visible' && navigator.wakeLock) {
+      candado = 'pidiendo';
+      navigator.wakeLock.request('screen').then(function (c) {
+        candado = c;
+        c.addEventListener('release', function () { if (candado === c) candado = null; });
+        if (!Object.keys(motivosEncendida).length) revisarCandado();
+      }, function () { candado = null; });
+    } else if (!hace && candado && candado !== 'pidiendo') {
+      var c = candado; candado = null; c.release().catch(function () {});
+    }
+  }
+  document.addEventListener('visibilitychange', revisarCandado);
+
   // Modo de prueba (solo para probar en la PC): GPS simulado. Se activa con ?prueba en la dirección.
   var prueba = /[?&]prueba\b/.test(location.search);
 
@@ -215,6 +246,7 @@
 
   window.TT = {
     $: $, $$: $$, esc: esc, leer: leer, guardar: guardar, aviso: aviso, avisoArriba: avisoArriba, ventana: ventana, cerrarVentana: cerrarVentana,
+    pantallaEncendida: pantallaEncendida,
     cabecera: cabecera, modo: modo, ir: ir, volver: volver, hoja: hoja, num: num, miles: miles, metros: metros,
     superficie: superficie, htmlSuperficie: htmlSuperficie, ajustes: ajustes, cambiarAjustes: cambiarAjustes,
     prueba: prueba, AVISO_APROX: AVISO_APROX, compartirArchivo: compartirArchivo, nombreArchivo: nombreArchivo, fechaHora: fechaHora,

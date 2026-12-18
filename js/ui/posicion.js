@@ -60,16 +60,41 @@
 
   // ---------- brújula ----------
   function anguloPantalla() { return (screen.orientation && screen.orientation.angle) || window.orientation || 0; }
+  // La brújula manda ~60 lecturas por segundo: se guarda cada una, pero solo se avisa (y se redibuja) si giró 1° o más.
+  var avisado = null;
   function alGirar(ev) {
     var r = null;
     if (typeof ev.webkitCompassHeading === 'number') r = ev.webkitCompassHeading;              // iPhone
     else if (ev.absolute && typeof ev.alpha === 'number') r = 360 - ev.alpha;                    // Android
     if (r == null || fuente === 'prueba') return;
     rumbo = COGO.brujula.normalizar(r + anguloPantalla());
+    if (avisado != null && Math.abs(((rumbo - avisado + 540) % 360) - 180) < 1) return;
+    avisado = rumbo;
     document.dispatchEvent(new CustomEvent('tt:rumbo', { detail: rumbo }));
   }
-  if ('ondeviceorientationabsolute' in window) window.addEventListener('deviceorientationabsolute', alGirar);
-  else window.addEventListener('deviceorientation', alGirar);
+  var EVENTO_BRUJULA = 'ondeviceorientationabsolute' in window ? 'deviceorientationabsolute' : 'deviceorientation';
+  var brujula = false;
+  function brujulaEncendida(si) {
+    if (si === brujula) return;
+    brujula = si; avisado = null;
+    if (si) window.addEventListener(EVENTO_BRUJULA, alGirar); else window.removeEventListener(EVENTO_BRUJULA, alGirar);
+  }
+
+  // ---------- encender y apagar (batería) ----------
+  // El GPS y la brújula solo trabajan en las pantallas que los usan (croquis y fotos) y con la app a la vista.
+  // Al salir de ellas el GPS sigue 3 minutos más: si la persona regresa pronto, no tiene que esperar a que se estabilice.
+  var USAN = { mapa: true, fotos: true }, ESPERA_APAGAR = 180000, relojApagar = null, quiereGps = false;
+  function ajustar() {
+    var visible = document.visibilityState !== 'hidden', aqui = !!USAN[TT.pantalla] && visible;
+    brujulaEncendida(aqui);
+    clearTimeout(relojApagar); relojApagar = null;
+    if (!quiereGps) return;
+    if (aqui) iniciarTelefono();
+    else if (!visible) detenerTelefono();   // en segundo plano el navegador ya no da la ubicación
+    else if (vigia != null) relojApagar = setTimeout(detenerTelefono, ESPERA_APAGAR);
+  }
+  document.addEventListener('tt:pantalla', ajustar);
+  document.addEventListener('visibilitychange', ajustar);
 
   // ---------- GPS simulado (prueba) ----------
   var sim = null;
@@ -189,7 +214,7 @@
     if (f === fuente) return;
     if (fuente === 'telefono') detenerTelefono();
     fuente = f;
-    if (f === 'telefono') iniciarTelefono();
+    if (f === 'telefono') { quiereGps = true; iniciarTelefono(); ajustar(); }
     if (f === 'prueba') emitirPrueba();
     document.dispatchEvent(new CustomEvent('tt:fuente', { detail: f }));
   }
@@ -197,7 +222,8 @@
   window.TT.pos = {
     get fuente() { return fuente; }, get ultimo() { return ultimo; }, get rumbo() { return rumbo; }, get error() { return errorGps; },
     get simulada() { return sim; },
-    iniciar: function () { if (fuente === 'telefono') iniciarTelefono(); },
+    /** Enciende el GPS (lo piden las funciones y el permiso); se apaga solo fuera de las pantallas que lo usan. */
+    iniciar: function () { quiereGps = true; if (fuente === 'telefono') iniciarTelefono(); ajustar(); },
     utm: utm, textoPrecision: textoPrecision, nombreFuente: nombreFuente, tomar: tomar, estado: estado, cambiarFuente: cambiarFuente,
     moverPrueba: moverPrueba, colocarPrueba: colocarPrueba,
     desdeRtk: function (p) { if (fuente === 'rtk') avisar(p); }

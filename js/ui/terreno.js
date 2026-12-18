@@ -142,6 +142,7 @@
   // ---------- hoja ----------
   function mostrar() {
     var c = TT.croquis;
+    TT.pantallaEncendida('mojonera', !!actual && (vista === 'mojonera' || vista === 'aqui'));
     if (!actual) {
       c.zona = null; c.capas.terreno = null; c.capas.objetivo = null;
       var h = TT.hoja('<h2>Abre tu terreno</h2><p class="sub">Con el QR de tu plano o el archivo que te dio tu topógrafo.</p>' +
@@ -189,7 +190,7 @@
     var area = T.superficie(v);
     var h = TT.hoja('<div class="fila" style="justify-content:space-between"><h2 class="crece">' + TT.esc(actual.nombre || 'Mi terreno') + '</h2>' +
       '<button class="icono-btn" id="tr-mas" aria-label="Más opciones"><svg class="ico"><use href="#i-menu"/></svg></button></div>' +
-      lineaEstado(v) +
+      vivo(lineaEstado(v)) +
       '<div class="resultado" translate="no">' + TT.htmlSuperficie(area) + '<small>Perímetro ' + TT.metros(T.perimetro(v)) + ' · ' + v.length + ' vértices</small></div>' +
       avisoMarco() +
       '<div class="acciones"><button class="btn principal" id="tr-buscar"><svg class="ico ch"><use href="#i-pin"/></svg>Buscar una mojonera</button></div>' +
@@ -212,18 +213,18 @@
   function estadoTexto(e) { return e ? ' · <small>' + { encontrado: 'encontrada', destruido: 'destruida', 'no-encontrado': 'no encontrada' }[e] + '</small>' : ''; }
   function irA(i) { objetivo = i; vista = 'mojonera'; estoyAqui = null; mostrar(); }
 
-  function hojaMojonera(v) {
+  function guiaMojonera(v) {
     var q = v[objetivo], p = yo();
-    var cuerpo;
-    if (!p) cuerpo = '<p class="sub">' + TT.esc(TT.pos.error || 'Esperando la posición del GPS…') + '</p>';
-    else {
-      var d = T.distancia(p, q), ind = indicaciones(p, q), cerca = d <= Math.max(3, (p.precision || 0) * 1.2);
-      cuerpo = '<div class="guia" translate="no"><svg class="flecha-grande" viewBox="0 0 40 40" style="transform:rotate(' + (ind.giro || 0) + 'deg)"><use href="#i-flecha"/></svg>' +
-        '<div><div class="dist">' + TT.metros(d) + '</div><div class="hacia">' + (cerca ? 'Ya estás cerca: busca la mojonera en el suelo.' : TT.esc(ind.texto)) + '</div>' +
-        '<small class="discreto">' + TT.esc(TT.pos.textoPrecision()) + '</small></div></div>';
-    }
+    if (!p) return '<p class="sub">' + TT.esc(TT.pos.error || 'Esperando la posición del GPS…') + '</p>';
+    var d = T.distancia(p, q), ind = indicaciones(p, q), cerca = d <= Math.max(3, (p.precision || 0) * 1.2);
+    return '<div class="guia" translate="no"><svg class="flecha-grande" viewBox="0 0 40 40" style="transform:rotate(' + (ind.giro || 0) + 'deg)"><use href="#i-flecha"/></svg>' +
+      '<div><div class="dist">' + TT.metros(d) + '</div><div class="hacia">' + (cerca ? 'Ya estás cerca: busca la mojonera en el suelo.' : TT.esc(ind.texto)) + '</div>' +
+      '<small class="discreto">' + TT.esc(TT.pos.textoPrecision()) + '</small></div></div>';
+  }
+  function hojaMojonera(v) {
+    var q = v[objetivo];
     var h = TT.hoja('<div class="fila"><button class="icono-btn" id="tr-volver" aria-label="Atrás"><svg class="ico"><use href="#i-atras"/></svg></button>' +
-      '<h2 class="crece">Mojonera ' + TT.esc(q.etiqueta) + '</h2></div>' + cuerpo +
+      '<h2 class="crece">Mojonera ' + TT.esc(q.etiqueta) + '</h2></div>' + vivo(guiaMojonera(v)) +
       '<div class="chips" id="tr-estado">' + [['encontrado', 'La encontré'], ['destruido', 'Está destruida'], ['no-encontrado', 'No la encontré']].map(function (e) {
         return '<button data-e="' + e[0] + '" aria-pressed="' + (q.estado === e[0]) + '">' + e[1] + '</button>';
       }).join('') + '</div>' +
@@ -365,12 +366,29 @@
     if (toque && toque.capa === 'terreno') irA(toque.indice);
   }
 
-  var ultimoPinte = 0;
+  // Cada posición (una por segundo) solo cambia lo que depende de ella, no toda la hoja: así un toque en un botón no
+  // se pierde porque la hoja se rehizo justo debajo del dedo.
+  var ultimoPinte = 0, ultimoVivo = null;
+  function vivo(html) { ultimoVivo = html; return '<div id="tr-vivo">' + html + '</div>'; }
   document.addEventListener('tt:posicion', function () {
     if (TT.modoActual !== 'terreno' || !actual || vista === 'aqui') return;
     var ahora = Date.now(); if (ahora - ultimoPinte < 900) return; ultimoPinte = ahora;
-    mostrar();
+    var v = vertices();
+    if (vista === 'lista') { distanciasLista(v); return; }
+    var el = TT.$('#tr-vivo'), html = vista === 'mojonera' && objetivo != null ? guiaMojonera(v) : lineaEstado(v);
+    if (!el) { mostrar(); return; }
+    if (html === ultimoVivo) return;
+    ultimoVivo = html; el.innerHTML = html;
+    TT.croquis.ajustarMargen();
   });
+  /** En la lista de mojoneras: solo las distancias (el orden se queda como estaba al abrirla, para no mover los botones). */
+  function distanciasLista(v) {
+    var p = yo(); if (!p) return;
+    TT.$$('#hoja-contenido [data-i]').forEach(function (b) {
+      var q = v[+b.dataset.i], s = b.querySelector('.num'); if (!q || !s) return;
+      var t = TT.metros(T.distancia(p, q)); if (s.textContent !== t) s.textContent = t;
+    });
+  }
   document.addEventListener('tt:rumbo', function () {
     if (TT.modoActual !== 'terreno' || vista !== 'mojonera') return;
     var f = TT.$('.flecha-grande'), p = yo();
@@ -391,7 +409,7 @@
       if (vista !== 'terreno' && actual) { vista = vista === 'aqui' ? 'mojonera' : vista === 'mojonera' ? 'lista' : 'terreno'; if (vista !== 'mojonera') objetivo = vista === 'lista' ? null : objetivo; mostrar(); return false; }
       return true;
     },
-    salir: function () { TT.croquis.alTocar = null; TT.croquis.sinYo = false; TT.croquis.capas.terreno = null; TT.croquis.capas.objetivo = null; actualTemporal = null; }
+    salir: function () { TT.pantallaEncendida('mojonera', false); TT.croquis.alTocar = null; TT.croquis.sinYo = false; TT.croquis.capas.terreno = null; TT.croquis.capas.objetivo = null; actualTemporal = null; }
   });
 
   /** En el inicio: atajo al terreno guardado. */

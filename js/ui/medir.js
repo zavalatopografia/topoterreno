@@ -171,13 +171,14 @@
     capaEspera(est);
     var botones = ['#m-tomar', '#m-cierre', '#m-empezar'].map(function (q) { return TT.$(q); }).filter(Boolean);
     if (!botones.length) return;
-    botones.forEach(function (b) {
-      b.disabled = !est.listo;
+    botones.forEach(function (b) {   // se llama cada segundo: solo se toca lo que cambió
+      if (b.disabled !== !est.listo) b.disabled = !est.listo;
       var sp = b.querySelector('span'), destino = sp || b;
       if (!b.dataset.texto) b.dataset.texto = destino.textContent;
-      destino.textContent = est.listo ? b.dataset.texto : textoPreparando(est);
+      var t = est.listo ? b.dataset.texto : textoPreparando(est);
+      if (destino.textContent !== t) destino.textContent = t;
     });
-    var pr = TT.$('#m-prep'); if (pr) pr.hidden = est.listo;
+    var pr = TT.$('#m-prep'); if (pr && pr.hidden !== est.listo) pr.hidden = est.listo;
     if (est.listo && estabaListo === false && navigator.vibrate) navigator.vibrate(30);
     estabaListo = est.listo;
   }
@@ -207,8 +208,8 @@
           '<button class="btn principal" id="m-seguir">Seguir midiendo</button></div>';
       } else if (m.tipo === 'caminando') {
         var cada = pasoCaminata();
-        h += '<div class="fila" style="margin-top:10px;justify-content:space-between"><h2>' + (caminar ? 'Midiendo… ' + n + (n === 1 ? ' punto' : ' puntos') : 'Rodea el terreno') + '</h2>' +
-          (n >= 3 ? '<span class="num" style="color:var(--res-strong);font-weight:600" translate="no">≈ ' + TT.miles(T.superficie(m.puntos), 1) + ' m²</span>' : '') + '</div>' +
+        h += '<div class="fila" style="margin-top:10px;justify-content:space-between"><h2' + (caminar ? ' id="m-cuenta">' + textoCuenta(n) : '>Rodea el terreno') + '</h2>' +
+          (n >= 3 ? '<span class="num" id="m-area" style="color:var(--res-strong);font-weight:600" translate="no">' + textoArea() + '</span>' : '') + '</div>' +
           '<p class="sub">' + (caminar ? 'Se guarda un punto cada ' + cada + ' que avanzas' + (n ? ' (<span id="m-falta" translate="no">' + faltaTexto() + '</span>)' : '') +
             '. En cada esquina toca Tomar punto aquí. Al volver al inicio toca Terminar.' :
             'Párate en una esquina y toca Empezar. Ve por la orilla caminando, o despacio en cuatrimoto, tractor o camioneta: se guarda un punto cada ' + cada + ' que avanzas, y puedes tomar uno cuando quieras.') + '</p>' +
@@ -386,13 +387,26 @@
     m.vuelta2 = { puntos: [] }; m.cerrada = false; m.abierta = false;
     guardarActual(); render(); TT.croquis.encuadrar();
   }
-  function agregar(p) {
+  function agregar(p, solo) {
     var u = TT.pos.utm(p, m.zona && m.zona.zona, m.zona && m.zona.hemisferio);
     if (!m.zona) m.zona = { zona: u.zona, hemisferio: u.hemisferio };
     if (!m.marco) m.marco = TT.pos.fuente === 'rtk' && window.RTK && window.RTK.marco() ? window.RTK.marco() : 'WGS84';
     m.puntos.push({ e: u.e, n: u.n, z: p.alt, lat: p.lat, lon: p.lon, sigma: p.sigma, calidad: p.calidad, nombre: String(m.puntos.length + 1), hora: p.hora || Date.now() });
-    guardarActual(); render();
+    guardarActual();
+    if (solo && caminar) cuentaCaminata(); else render();
     if (m.puntos.length <= 2) TT.croquis.encuadrar();
+  }
+  function textoCuenta(n) { return 'Midiendo… ' + n + (n === 1 ? ' punto' : ' puntos'); }
+  function textoArea() { return '≈ ' + TT.miles(T.superficie(m.puntos), 1) + ' m²'; }
+  /** Caminando llega un punto cada pocos metros: solo cambian los números. Rehacer la hoja cada vez podría perder
+   *  un toque en Terminar o en Tomar punto aquí si cae justo cuando se rehace. */
+  function cuentaCaminata() {
+    var n = m.puntos.length, t = TT.$('#m-cuenta'), a = TT.$('#m-area'), f = TT.$('#m-falta');
+    if (!t || !f || (n >= 3) !== !!a) { render(); return; }
+    t.textContent = textoCuenta(n);
+    if (a) a.textContent = textoArea();
+    f.textContent = faltaTexto();
+    pintar();
   }
   function unir() {
     if (m.puntos.length < 3) { m.abierta = true; m.orden = null; m.cerrada = false; guardarActual(); render(); return; }
@@ -443,10 +457,11 @@
         aceptada = q; precisiones.push(p.precision); if (precisiones.length > 60) precisiones.shift();
       }
       var ult = m.puntos[m.puntos.length - 1];
-      if (ult && T.distancia(ult, u) < pasoMetros(p)) { var f = TT.$('#m-falta'); if (f) f.textContent = faltaTexto(); return; }
-      agregar(p);
+      if (ult && T.distancia(ult, u) < pasoMetros(p)) { var f = TT.$('#m-falta'), ft = faltaTexto(); if (f && f.textContent !== ft) f.textContent = ft; return; }
+      agregar(p, true);
     };
     document.addEventListener('tt:posicion', caminar);
+    TT.pantallaEncendida('caminata', true);
     if (TT.pos.ultimo) caminar({ detail: TT.pos.ultimo });
     render();
   }
@@ -468,7 +483,7 @@
     if (m.tipo === 'caminando') empezarCaminata(true); else { guardarActual(); render(); }
     TT.croquis.encuadrar();
   }
-  function detenerCaminata() { if (caminar) document.removeEventListener('tt:posicion', caminar); caminar = null; }
+  function detenerCaminata() { if (caminar) document.removeEventListener('tt:posicion', caminar); caminar = null; TT.pantallaEncendida('caminata', false); }
   function terminarCaminata() {
     detenerCaminata();
     // si terminó otra vez en el inicio: se corrige lo que el GPS se movió mientras caminaba (como el cierre)

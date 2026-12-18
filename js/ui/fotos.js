@@ -33,7 +33,14 @@
       });
     });
   }
-  function cargar() { return tx('readonly', function (s) { return s.getAll(); }).then(function (r) { lista = (r || []).sort(function (a, b) { return b.datos.fecha - a.datos.fecha; }); }); }
+  function leerTodas() { return tx('readonly', function (s) { return s.getAll(); }).then(function (r) { return (r || []).sort(function (a, b) { return b.datos.fecha - a.datos.fecha; }); }); }
+  /** La lista de la pantalla. Las direcciones de las fotos de antes se sueltan: si no, quedan ocupando memoria. */
+  function cargar() {
+    return leerTodas().then(function (r) {
+      lista.forEach(function (f) { if (f.url) URL.revokeObjectURL(f.url); });
+      lista = r;
+    });
+  }
 
   // ---------- datos del lugar ----------
   function datosAhora() {
@@ -109,7 +116,7 @@
     else {
       h += '<div class="acciones"><button class="btn ancho" id="ft-reporte"><svg class="ico ch"><use href="#i-archivo"/></svg><span>Reporte en PDF (' + lista.length + (lista.length === 1 ? ' foto' : ' fotos') + ')</span></button></div>' +
         '<ul class="lista fotos">' + lista.map(function (f, i) {
-          return '<li data-i="' + i + '"><img alt="" src="' + f.url + '"><span class="crece"><b>' + TT.esc(TT.fechaHora(f.datos.fecha)) + '</b><br><small>' +
+          return '<li data-i="' + i + '"><img alt="" loading="lazy" decoding="async" src="' + f.url + '"><span class="crece"><b>' + TT.esc(TT.fechaHora(f.datos.fecha)) + '</b><br><small>' +
             TT.esc(f.datos.nota || f.datos.cercano || (f.datos.zona ? 'UTM ' + f.datos.zona + f.datos.hemisferio : 'Sin GPS')) + '</small></span></li>';
         }).join('') + '</ul>';
     }
@@ -309,9 +316,9 @@
     },
     salir: function () {}
   });
-  window.Fotos = { tomarRapida: tomarRapida, cuantas: function () { return cargar().then(function () { return lista.length; }); }, _sellar: sellar, _datosAhora: datosAhora,
+  window.Fotos = { tomarRapida: tomarRapida, cuantas: function () { return leerTodas().then(function (r) { return r.length; }); }, _sellar: sellar, _datosAhora: datosAhora,
     /** Para Exportar (KMZ con fotos): todas las fotos guardadas, con sus datos, su JPEG y un nombre de archivo. */
-    todas: function () { return cargar().then(function () { return lista.map(function (f) { return { datos: f.datos, blob: f.blob, nombre: nombreFoto(f) }; }); }); } };
+    todas: function () { return leerTodas().then(function (r) { return r.map(function (f) { return { datos: f.datos, blob: f.blob, nombre: nombreFoto(f) }; }); }); } };
   // Para otros reportes (Dividir): los mismos datos de la empresa
   window.Empresa = {
     pedir: function (listo, boton) { empresa(listo, boton); },

@@ -24,8 +24,8 @@
 
   // La primera vez: para qué se usan la ubicación y la cámara, y un botón para permitirlos (como cualquier app)
   setTimeout(Permisos.bienvenida, 600);
-  // El GPS se enciende al entrar a una función
-  document.addEventListener('tt:pantalla', function (ev) { if (ev.detail !== 'inicio') TT.pos.iniciar(); });
+  // El GPS se enciende al entrar a una función que lo usa (croquis o fotos); Exportar y la cámara no lo necesitan
+  document.addEventListener('tt:pantalla', function (ev) { if (ev.detail === 'mapa' || ev.detail === 'fotos') TT.pos.iniciar(); });
 
   // ---------- croquis: botones de arriba y del lado ----------
   $('#mapa-atras').onclick = function () { TT.volver(); };
@@ -141,6 +141,29 @@
     if (/^#TT\d/i.test(location.hash) && window.MiTerreno) window.MiTerreno.abrirEnlace(location.href);
   });
 
-  // Guardar la app en el teléfono para usarla sin señal
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(function () {});
+  // Guardar la app en el teléfono para usarla sin señal (sw.js). La app abre de la copia guardada; si hay versión
+  // nueva, el navegador la baja mientras tanto y aquí se pone: en el inicio sin nada abierto, o al volver al inicio.
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    var habia = !!navigator.serviceWorker.controller, nueva = false, revisada = Date.now();
+    navigator.serviceWorker.register('sw.js').then(function (reg) {
+      // la app se queda abierta días: al regresar a ella, revisar si hay versión nueva (a lo más cada hora)
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible' && Date.now() - revisada > 3600000) { revisada = Date.now(); reg.update().catch(function () {}); }
+      });
+    }).catch(function () {});
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!habia) { habia = true; return; }   // la primera vez que se guarda no cambia nada
+      nueva = true; ponerVersionNueva();
+    });
+    document.addEventListener('tt:pantalla', function (ev) { if (ev.detail === 'inicio') setTimeout(ponerVersionNueva, 300); });
+    try {
+      var ant = sessionStorage.getItem('topoterreno-actualizada');
+      if (ant) { sessionStorage.removeItem('topoterreno-actualizada'); if (ant !== DATOS.novedades.VERSION) TT.avisoArriba('Se actualizó a la versión ' + DATOS.novedades.VERSION + '. Lo nuevo está en Menú → Novedades.', 6000); }
+    } catch (e) { /* sin sessionStorage: solo no sale el aviso */ }
+  }
+  function ponerVersionNueva() {
+    if (!nueva || TT.pantalla !== 'inicio' || document.querySelector('dialog[open], .regla, .regla-pantalla, .lejos, .escaner')) return;
+    try { sessionStorage.setItem('topoterreno-actualizada', DATOS.novedades.VERSION); } catch (e) { /* sin sessionStorage */ }
+    location.reload();
+  }
 })();

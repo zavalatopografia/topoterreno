@@ -184,7 +184,10 @@
       var d = largo(resta(M[i], M[i - 1])), dt = (M[i].t - M[i - 1].t) / 1000;
       rec += d;
       if (dt > 0 && d / dt >= vmin) mov += dt;
-      ['x', 'y', 'z'].forEach(function (k) { lo[k] = Math.min(lo[k], M[i][k]); hi[k] = Math.max(hi[k], M[i][k]); });
+      var q = M[i];   // sin crear nada en cada vuelta: se llama 20 veces por segundo con hasta 3000 muestras
+      if (q.x < lo.x) lo.x = q.x; if (q.x > hi.x) hi.x = q.x;
+      if (q.y < lo.y) lo.y = q.y; if (q.y > hi.y) hi.y = q.y;
+      if (q.z < lo.z) lo.z = q.z; if (q.z > hi.z) hi.z = q.z;
     }
     var lados = [hi.x - lo.x, hi.y - lo.y, hi.z - lo.z].sort(function (a, b) { return b - a; });
     var dur = (M[M.length - 1].t - M[0].t) / 1000;

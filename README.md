@@ -8,6 +8,16 @@ Las medidas son aproximadas: no es un plano oficial. Para un plano legal, contra
 
 ## Novedades
 
+### 2.2.2 (2026-12-18)
+
+- La app abre al instante aunque tengas poca señal: ya no espera al internet para arrancar.
+- Gasta menos batería: el GPS y la brújula solo trabajan en las pantallas que los usan (el croquis y Fotos) y se apagan solos al salir.
+- Midiendo caminando, y mientras te lleva a una mojonera, la pantalla ya no se apaga: con la pantalla apagada se perdían puntos.
+- Arreglado: en Mi terreno y midiendo caminando, un toque en un botón a veces no hacía nada porque la hoja se rehacía con cada posición del GPS.
+- Medir con la cámara y la lista de Fotos gastan menos memoria y van más fluidas.
+- Cuando hay versión nueva se pone sola al volver al inicio, y arriba te avisa.
+- Arreglado: al actualizarse, TopoTerreno borraba la copia guardada de TopoPuntos y TopoPuntos dejaba de abrir sin señal. Ahora solo borra sus propias copias viejas.
+
 ### 2.2.1 (2026-12-17)
 
 - Arreglado: Medir con la cámara volvió a abrir. En la 2.2.0, en algunos teléfonos decía "No se pudo abrir la cámara para medir".

@@ -394,8 +394,8 @@
     if (lz.width !== Math.round(W * dpr)) { lz.width = Math.round(W * dpr); lz.height = Math.round(H * dpr); }
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
     var msg = s.raiz.querySelector('.rg-msg'), total = s.raiz.querySelector('.rg-total');
-    s.raiz.querySelector('.rg-ocho').hidden = !pose || s.perdido || s.calibrado;
-    if (!pose) { msg.textContent = 'Mueve el teléfono despacio…'; s.pegado = null; total.hidden = true; return; }
+    ponerOculto(s.raiz.querySelector('.rg-ocho'), !pose || s.perdido || s.calibrado);
+    if (!pose) { ponerTexto(msg, 'Mueve el teléfono despacio…'); s.pegado = null; ponerOculto(total, true); return; }
     var view = pose.views[0], P = view.projectionMatrix, V = view.transform.inverse.matrix;
     function cam(p) { return R.aCamara(V, p); }
     function pant(p) { var c = cam(p); return c.z < -0.05 ? R.aPantalla(P, c, W, H) : null; }
@@ -471,7 +471,6 @@
     var mira = s.mira, act = activoTr(), alto = necesitaAltura();
     s.pegado = mira && !alto ? buscarPegado(pant, W, H) : null;
     var destino = s.pegado ? s.pegado.q.p : mira && mira.p, vivo = null;
-    total.hidden = true;
     if (alto) {
       var base = baseDeAltura(act), va = s.vivoAltura;
       if (va && va.altura != null && va.delante && !va.inestable) {
@@ -497,7 +496,8 @@
       letrero({ x: W / 2, y: H / 2 - 40 }, 'a ' + medida(k * s.distancia), true);
     }
     if (!vivo && act && act.tipo === 'camino') vivo = 'Total ' + medida(k * C.largoCamino(act.pts.map(function (q) { return q.p; })));
-    if (vivo) { total.textContent = vivo; total.hidden = false; }
+    if (vivo) ponerTexto(total, vivo);
+    ponerOculto(total, !vivo);
 
     if (s.pegado) {
       var q = pant(s.pegado.q.p);
@@ -527,8 +527,11 @@
       g.strokeStyle = '#fff'; g.beginPath(); g.arc(W / 2, H / 2, 26, -Math.PI / 2, -Math.PI / 2 + 2 * Math.PI * s.avance); g.stroke();
       g.restore();
     }
-    msg.textContent = mensaje(mira, act, alto);
+    ponerTexto(msg, mensaje(mira, act, alto));
   }
+  // cada cuadro (60 por segundo) solo se toca la página si algo cambió: así el teléfono no vuelve a acomodar los textos
+  function ponerTexto(el, t) { if (el.textContent !== t) el.textContent = t; }
+  function ponerOculto(el, si) { if (el.hidden !== si) el.hidden = si; }
 
   /** Qué hacer ahora, en una frase (según la herramienta y el paso). */
   function mensaje(mira, act, alto) {
